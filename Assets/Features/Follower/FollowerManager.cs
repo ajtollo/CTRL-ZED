@@ -2,13 +2,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using Cinemachine;
+
 using UnityEngine;
 using UnityEngine.TextCore.Text;
 
 public class FollowerManager : MonoBehaviour, IFollowerManager
 {
-    public CinemachineVirtualCamera focusCamera;
+    public Unity.Cinemachine.CinemachineVirtualCamera focusCamera;
     public GameplayUIController gameplayUI;
     private Transform globalTargetPlayer;
     [SerializeField] private FollowerSpawn followerSpawn;

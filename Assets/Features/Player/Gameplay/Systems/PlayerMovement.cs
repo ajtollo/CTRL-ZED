@@ -30,7 +30,7 @@ public class PlayerMovement : MonoBehaviour
         if (rb == null || rb.bodyType == RigidbodyType2D.Static) return;
 
         // Move
-        rb.velocity = inputDirection * moveSpeed;
+        rb.linearVelocity = inputDirection * moveSpeed;
 
         // Rotate Toward mouse
         if (rotateToMouse && aimDirection.sqrMagnitude > 0.0001f)

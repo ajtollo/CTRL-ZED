@@ -22,7 +22,7 @@ public class EnemyManager : MonoBehaviour, IEnemyManager
     private void OnEnemyDefeated(EnemyDefeatedEvent evt)
     {
         // Find and remove the enemy by instance ID
-        var enemy = activeEnemies.FirstOrDefault(e => e != null && e.GetInstanceID() == evt.EnemyId);
+        var enemy = activeEnemies.FirstOrDefault(e => e != null && e.GetEntityId() == evt.EnemyId);
         if (enemy != null)
         {
             activeEnemies.Remove(enemy);

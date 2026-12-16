@@ -32,7 +32,7 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
 
     [SerializeField] private Button SkipButton;
     // IGameplayManager implementation
-    [SerializeField] public bool IsGameActive { get; set; } = false;
+    public bool IsGameActive { get; set; } = false;
     public GameplayEndGameState EndGameState { get; set; }
     public GameplayState CurrentState { get; private set; } = GameplayState.None;
 

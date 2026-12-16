@@ -49,7 +49,7 @@ public class PlayerDash : MonoBehaviour
     {
         if (isDashing && rb != null)
         {
-            rb.velocity = dashDirection * characterData.data.GetInstance().dashSpeed * dashMult;
+            rb.linearVelocity = dashDirection * characterData.data.GetInstance().dashSpeed * dashMult;
         }
     }
     private void StartDash(Vector2 direction, float overrideMult = 1f)

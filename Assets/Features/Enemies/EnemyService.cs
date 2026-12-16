@@ -89,7 +89,7 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
         // Publish enemy defeated event - managers subscribe to this
         SceneEventBus.Publish(new EnemyDefeatedEvent
         {
-            EnemyId = GetInstanceID(),
+            EnemyId = GetEntityId(),
             Position = transform.position
         });
 

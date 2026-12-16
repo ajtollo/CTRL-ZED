@@ -14,7 +14,7 @@ public struct EnemySpawnedEvent
 
 public struct EnemyDefeatedEvent
 {
-    public int EnemyId;
+    public EntityId EnemyId;
     public Vector3 Position;
 }
 
