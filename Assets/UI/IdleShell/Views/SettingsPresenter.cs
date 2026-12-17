@@ -164,7 +164,14 @@ namespace CtrlZed.UI.IdleShell
 
         private void BuildDisplay()
         {
-            Row("Fullscreen", null, Toggle(S.fullscreen, on => { S.fullscreen = on; Changed(); }));
+            var modes = new List<(string, int)>
+            {
+                ("WINDOWED", (int)WindowMode.Windowed),
+                ("BORDERLESS", (int)WindowMode.Borderless),
+                ("FULLSCREEN", (int)WindowMode.Fullscreen),
+            };
+            Row("Window mode", "Borderless switches apps fastest", Segmented(modes, (int)S.windowMode,
+                v => { S.windowMode = (WindowMode)v; Changed(); }));
             Row("Resolution", "Changes ask to keep or revert", ResolutionDropdown());
             if (_keepTimer != null) _options.Add(KeepBar());
 

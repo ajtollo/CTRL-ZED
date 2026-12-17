@@ -9,10 +9,21 @@ namespace CtrlZed.Logic.Settings
     /// file next to the saves. Call <see cref="Validate"/> after loading: it repairs anything out of range.
     /// Volumes, UI scale and brightness are whole percentages.
     /// </summary>
+    /// <summary>How the game window sits on the screen.</summary>
+    public enum WindowMode
+    {
+        Windowed = 0,
+        /// <summary>A borderless window covering the whole screen (fast alt-tab).</summary>
+        Borderless = 1,
+        /// <summary>Exclusive fullscreen: the game takes over the display.</summary>
+        Fullscreen = 2,
+    }
+
     [Serializable]
     public class GameSettings
     {
-        public const int CurrentVersion = 1;
+        /// <summary>2: <see cref="windowMode"/> replaced the fullscreen on/off switch.</summary>
+        public const int CurrentVersion = 2;
 
         // Allowed values the screens offer.
         public const int MinUiScale = 80, MaxUiScale = 130;
@@ -31,6 +42,8 @@ namespace CtrlZed.Logic.Settings
         public bool muteInBackground = true;
 
         // ---- display ----
+        public WindowMode windowMode = WindowMode.Borderless;
+        /// <summary>Version 1 only (on = borderless). Read once when upgrading; kept in step with windowMode.</summary>
         public bool fullscreen = true;
         /// <summary>0 × 0 = the desktop's resolution.</summary>
         public int resolutionWidth;
@@ -117,6 +130,18 @@ namespace CtrlZed.Logic.Settings
                 fixes.Add($"resolution {resolutionWidth}×{resolutionHeight} → desktop");
                 resolutionWidth = resolutionHeight = 0;
             }
+
+            if (version < 2 && !fullscreen && windowMode != WindowMode.Windowed)
+            {
+                fixes.Add($"{nameof(windowMode)} {windowMode} → {WindowMode.Windowed} (was fullscreen off)");
+                windowMode = WindowMode.Windowed;
+            }
+            if (!Enum.IsDefined(typeof(WindowMode), windowMode))
+            {
+                fixes.Add($"{nameof(windowMode)} {(int)windowMode} → {WindowMode.Borderless}");
+                windowMode = WindowMode.Borderless;
+            }
+            fullscreen = windowMode != WindowMode.Windowed;
 
             fixes.AddRange(KeyBindings.Repair(this));
 

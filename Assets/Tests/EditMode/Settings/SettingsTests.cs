@@ -47,6 +47,34 @@ namespace CtrlZed.Tests.EditMode.Settings
         }
 
         [Test]
+        public void Validate_UpgradesVersion1FullscreenOff_ToWindowed()
+        {
+            var s = GameSettings.CreateDefault();
+            s.version = 1;
+            s.fullscreen = false;
+            s.windowMode = WindowMode.Borderless;   // what JsonUtility leaves when the field is missing
+
+            s.Validate();
+
+            Assert.AreEqual(WindowMode.Windowed, s.windowMode);
+            Assert.IsFalse(s.fullscreen);
+            Assert.AreEqual(GameSettings.CurrentVersion, s.version);
+        }
+
+        [Test]
+        public void Validate_KeepsWindowModeOnCurrentVersion()
+        {
+            var s = GameSettings.CreateDefault();
+            s.windowMode = WindowMode.Fullscreen;
+            s.fullscreen = false;   // stale flag must not win once the file is version 2
+
+            s.Validate();
+
+            Assert.AreEqual(WindowMode.Fullscreen, s.windowMode);
+            Assert.IsTrue(s.fullscreen);
+        }
+
+        [Test]
         public void Validate_FillsBindingsOfAFreshObject_Silently()
         {
             var s = new GameSettings();   // what JsonUtility gives for an old or empty file

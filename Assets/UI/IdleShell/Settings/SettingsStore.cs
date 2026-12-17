@@ -78,7 +78,14 @@ namespace CtrlZed.UI.IdleShell
         private void ApplyScreen()
         {
             GameSettings s = Current;
-            FullScreenMode mode = s.fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            FullScreenMode mode = s.windowMode switch
+            {
+                WindowMode.Windowed => FullScreenMode.Windowed,
+                // Exclusive fullscreen only exists on Windows; elsewhere it falls back to borderless.
+                WindowMode.Fullscreen => Application.platform == RuntimePlatform.WindowsPlayer
+                    ? FullScreenMode.ExclusiveFullScreen : FullScreenMode.FullScreenWindow,
+                _ => FullScreenMode.FullScreenWindow,
+            };
             Vector2Int size = s.UsesDesktopResolution ? DesktopSize : new Vector2Int(s.resolutionWidth, s.resolutionHeight);
 #if !UNITY_EDITOR
             if (Screen.fullScreenMode != mode || Screen.width != size.x || Screen.height != size.y)
