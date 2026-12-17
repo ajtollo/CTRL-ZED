@@ -133,6 +133,9 @@ Rule for new code: **pure C# for formulas and rules** (cost curves, power, offli
 | 3.3 | **Stage-based enemy scaling** | `EnemyService.Initialize(config, stageModifiers)`; remove scaling by player level. |
 | 3.4 | **Multi-wave stages and bosses** | Wave sets with several waves; a boss wave spawns its boss config once and the wave completes when the boss dies. |
 | 3.5 | **Content pass** | Author 4 sectors × 5 stages (wave sets, recommended Power). Rough numbers first; tune after playtests. |
+| 3.6 | **10-stage campaign (decision)** | Replaces 4 sectors × 5: stages 1-1 … 1-10, bosses at 1-5 and 1-10, Endless after 1-10. `CampaignCatalog` (two internal halves so each boss closes a sector). |
+| 3.7 | **Long, kill-quota waves and speed runs** | ~10-minute runs at recommended Power: 10 waves (+ boss wave on boss stages) from `StagePlanner`. Waves end on a kill quota and the field refills up to a cap, so more Power clears faster. Best clear time per stage is saved (game time) and compared to a par time. |
+| 3.8 | **Squad orders** | Per ship: stance (Passive / Neutral / Aggressive) and target priority (Nearest, Ranged, Chargers, Siege, Weakest, Toughest), saved in the profile and read live by `ShipAI`. Rules in `ShipTactics` (tested). |
 
 **Tests:** unlock rules, next-stage lookup, first-clear drives granted once.
 

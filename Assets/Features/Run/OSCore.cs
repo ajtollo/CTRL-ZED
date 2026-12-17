@@ -2,43 +2,44 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The Operating System core the squad defends. Sits at the centre of the arena.
-/// Takes damage from the breach timer and from enemies that reach it ("leaks").
+/// The Operating System core the squad defends.
+/// Takes damage from the breach timer, from enemy shots and from enemies that reach it ("leaks").
 /// When its HP reaches 0 it publishes <see cref="OSDestroyedEvent"/> and the run is lost.
-///
-/// Phase 1: HP is stored in PlayerService (so the existing OS HP UI keeps working) and is
-/// refilled at the start of every run. Phase 4 moves HP/regen to OS upgrades.
+/// Max HP and regen come from the profile's OS upgrades; HP is full at the start of every run.
 /// </summary>
 public class OSCore : MonoBehaviour, IDamageable
 {
     [SerializeField] private float leakRadius = 1.5f;
     [SerializeField] private float regenPerSecond = 0f;
 
-    private PlayerService player;
+    private float maxHealth;
+    private float currentHealth;
     private IEnemyManager enemyManager;
     private bool destroyed;
     private readonly List<EnemyService> leakBuffer = new();
 
     public bool isDead => destroyed;
-    public float CurrentHealth => player?.GetCurrentHealth() ?? 0f;
-    public float MaxHealth => player?.GetMaxHealth() ?? 0f;
+    public float CurrentHealth => currentHealth;
+    public float MaxHealth => maxHealth;
+    public float RegenPerSecond => regenPerSecond;
 
-    /// <summary>Creates the core at <paramref name="position"/> and registers it with the ServiceLocator.</summary>
-    public static OSCore Create(Vector3 position, PlayerService player)
+    /// <summary>Creates the core at <paramref name="position"/> and registers it in the DI container.</summary>
+    public static OSCore Create(Vector3 position, float maxHealth, float regenPerSecond)
     {
         var go = new GameObject("OSCore");
         go.transform.position = position;
         var core = go.AddComponent<OSCore>();
-        core.Initialize(player);
+        core.Initialize(maxHealth, regenPerSecond);
         return core;
     }
 
-    public void Initialize(PlayerService player)
+    public void Initialize(float maxHealth, float regenPerSecond)
     {
-        this.player = player;
+        this.maxHealth = Mathf.Max(1f, maxHealth);
+        currentHealth = this.maxHealth;
+        this.regenPerSecond = Mathf.Max(0f, regenPerSecond);
         enemyManager = ServiceLocator.Get<IEnemyManager>();
         destroyed = false;
-        player.Heal(); // full HP at the start of every run
         GameServices.Container.RegisterSingleton(this);
     }
 
@@ -48,18 +49,18 @@ public class OSCore : MonoBehaviour, IDamageable
 
     private void ApplyDamage(float amount, bool fromLeak)
     {
-        if (destroyed || player == null || amount <= 0f) return;
+        if (destroyed || amount <= 0f) return;
 
-        player.TakeDamage(amount);
+        currentHealth = Mathf.Max(0f, currentHealth - amount);
         SceneEventBus.Publish(new OSDamagedEvent
         {
             Damage = amount,
-            CurrentHealth = player.GetCurrentHealth(),
-            MaxHealth = player.GetMaxHealth(),
+            CurrentHealth = currentHealth,
+            MaxHealth = maxHealth,
             FromLeak = fromLeak,
         });
 
-        if (player.IsDead())
+        if (currentHealth <= 0f)
         {
             destroyed = true;
             SceneEventBus.Publish(new OSDestroyedEvent());
@@ -68,10 +69,10 @@ public class OSCore : MonoBehaviour, IDamageable
 
     private void Update()
     {
-        if (destroyed || player == null) return;
+        if (destroyed) return;
 
-        if (regenPerSecond > 0f && player.GetCurrentHealth() < player.GetMaxHealth())
-            player.HealAmount(regenPerSecond * Time.deltaTime);
+        if (regenPerSecond > 0f && currentHealth < maxHealth)
+            currentHealth = Mathf.Min(maxHealth, currentHealth + regenPerSecond * Time.deltaTime);
 
         CheckLeaks();
     }

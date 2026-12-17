@@ -31,8 +31,12 @@ public class Weapon : MonoBehaviour, IWeapon
         if (sourceType == SourceType.Player)
         {
             var battleState = source.GetComponent<PlayerGameplayService>()?.GetCharacterState();
-            int characterLevel = battleState?.data?.GetLevel() ?? 1;
-            float levelMultiplier = 1 + (characterLevel * LevelScalingFactor);
+            var character = battleState?.data;
+            int characterLevel = character?.GetLevel() ?? 1;
+            // Upgraded ships (profile) use the bought fire-rate multiplier instead of level scaling.
+            float levelMultiplier = character != null && character.HasUpgradedStats
+                ? character.FireRateMultiplier
+                : 1 + (characterLevel * LevelScalingFactor);
             fireRate = baseFireRate * levelMultiplier;
             Debug.Log($"[Weapon] Fire rate scaled: base {baseFireRate} -> {fireRate} (Lv.{characterLevel}, x{levelMultiplier:F2})");
         }
