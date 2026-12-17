@@ -479,6 +479,30 @@ namespace CtrlZed.Logic.Meta
             }
         }
 
+        /// <summary>
+        /// Stage the hub patrol fights on: the chosen one if it's still cleared, otherwise the furthest
+        /// cleared stage. Null until a stage is cleared.
+        /// </summary>
+        public string PatrolStageId
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(Data.patrolStageId) && Campaign.IsStageCleared(Data.patrolStageId)) return Data.patrolStageId;
+                int furthest = FurthestClearedStage;
+                return furthest > 0 ? CampaignCatalog.StageId(furthest) : null;
+            }
+        }
+
+        /// <summary>Picks the patrol stage; only cleared stages. Pass null to follow the furthest clear.</summary>
+        public bool SetPatrolStage(string stageId)
+        {
+            if (stageId != null && !Campaign.IsStageCleared(stageId)) return false;
+            if (Data.patrolStageId == stageId) return true;
+            Data.patrolStageId = stageId;
+            RaiseChanged();
+            return true;
+        }
+
         public double OfflineCoinsPerMinute =>
             OfflineEarningsCalculator.GetCoinsPerMinute(FurthestClearedStage, Data.bestEndlessWave, Catalog.Offline);
 

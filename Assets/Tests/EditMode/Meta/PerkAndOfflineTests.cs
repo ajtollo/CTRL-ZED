@@ -82,6 +82,24 @@ namespace CtrlZed.Tests.EditMode.Meta
         }
     }
 
+    public class PatrolStageTests
+    {
+        [Test]
+        public void Patrol_DefaultsToFurthestClear_AndOnlyAcceptsClearedStages()
+        {
+            var p = new Profile(GameCatalog.CreateDefault(), new SaveDataV2());
+            Assert.IsNull(p.PatrolStageId);
+            for (int n = 1; n <= 3; n++) p.ApplyRun(CampaignCatalog.StageId(n), true, 0, 100);
+            Assert.AreEqual("1-3", p.PatrolStageId);
+            Assert.IsFalse(p.SetPatrolStage("1-4"));
+            Assert.IsTrue(p.SetPatrolStage("1-1"));
+            Assert.AreEqual("1-1", p.PatrolStageId);
+            Assert.AreEqual("1-1", p.Data.patrolStageId);
+            Assert.IsTrue(p.SetPatrolStage(null));
+            Assert.AreEqual("1-3", p.PatrolStageId);
+        }
+    }
+
     public class OfflineTests
     {
         private static readonly DateTime Now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);

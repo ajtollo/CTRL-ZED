@@ -34,6 +34,8 @@ namespace CtrlZed.Logic.Save
         public bool tutorialDone;
         /// <summary>Ids of first-visit intros the player has seen (one per tab or screen; ids chosen by the UI).</summary>
         public List<string> introsSeen = new List<string>();
+        /// <summary>Cleared stage the hub patrol fights on; empty = furthest cleared stage.</summary>
+        public string patrolStageId;
 
         // Campaign selection and speed-run records
         public string selectedStageId;
