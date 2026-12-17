@@ -33,7 +33,7 @@ namespace CtrlZed.UI.IdleShell
         // arena
         private ArenaView _arena;
         private VisualElement _arenaEl, _idlePill, _runHud;
-        private Label _arenaStatus, _idleRate, _runStage, _breach;
+        private Label _arenaStatus, _idleRate, _runStage, _breach, _offlineText;
         // strip
         private VisualElement _strip, _stripHub, _stripRun, _stagePath, _waveBar, _osBar;
         private Label _stripSector, _stripStage, _recPower, _riskPill, _waveCaption, _waveValue, _osValue;
@@ -120,6 +120,7 @@ namespace CtrlZed.UI.IdleShell
             _arenaStatus = Ui.Q<Label>(_root, "arenaStatus");
             _idlePill = Ui.Q<VisualElement>(_root, "idlePill");
             _idleRate = Ui.Q<Label>(_root, "idleRateLabel");
+            _offlineText = Ui.Q<Label>(_root, "offlineText");
             _runHud = Ui.Q<VisualElement>(_root, "runHud");
             _runStage = Ui.Q<Label>(_root, "runStageLabel");
             _breach = Ui.Q<Label>(_root, "breachLabel");
@@ -251,8 +252,20 @@ namespace CtrlZed.UI.IdleShell
                 if (_mode == Mode.Hub && !WelcomeOpen) _model.Tick(dt, _fx);
                 if (_mode == Mode.Hub)
                 {
-                    _arena.UpdateIdle(dt, _model.GetClasses(), _model.LeaderMode, _model.OsMaxHp);
-                    _arena.PlayIdleFx(_fx);
+                    RunView patrol = _model.Patrol;
+                    if (patrol != null)
+                    {
+                        // The squad is defending its patrol stage: a live, looping battle.
+                        _arena.UpdateRun(dt, patrol, _model.GetClasses(), _fx);
+                        UpdatePatrolStatus(patrol);
+                        foreach (RunFx f in _fx)
+                            if (f.Type == RunFx.Kind.PatrolReset) OnPatrolReset(f);
+                    }
+                    else
+                    {
+                        _arena.UpdateIdle(dt, _model.GetClasses(), _model.LeaderMode, _model.OsMaxHp);
+                        _arena.PlayIdleFx(_fx);
+                    }
                 }
             }
             else if (_mode == Mode.Run)
@@ -391,9 +404,10 @@ namespace CtrlZed.UI.IdleShell
             }
             _shownPower = power;
             UiTween.Count(_powerValue, power, Fmt.Number, 0.6f);
-            _idleRate.text = _model.IdleCoinsPerMinute > 0
-                ? $"+{_model.IdleCoinsPerMinute:0} / min idle"
-                : "Clear a stage to earn idle coins";
+            StageView patrolAt = _model.PatrolStage;
+            _idleRate.text = patrolAt != null && _model.IdleCoinsPerMinute > 0
+                ? $"+{_model.IdleCoinsPerMinute:0} / min · patrol {patrolAt.Label}"
+                : "Clear a stage to start patrolling";
 
             if (_mode != Mode.Run) RefreshHubStrip();
             RefreshTab(_tab);
@@ -423,9 +437,10 @@ namespace CtrlZed.UI.IdleShell
 
             _stripSector.text = sector.Name;
             _stripStage.text = $"STAGE {sel.Label}";
-            _arenaStatus.text = $"{sector.Name} · PATROLLING";
+            StageView patrolStage = _model.PatrolStage;
+            if (patrolStage == null) _arenaStatus.text = "NO PATROL YET · CLEAR A STAGE";
 
-            string sig = $"{sel.Id}|{string.Join(",", sector.Stages.ConvertAll(s => s.Cleared ? "c" : s.Unlocked ? "u" : "l"))}";
+            string sig = $"{sel.Id}|{patrolStage?.Id}|{string.Join(",", sector.Stages.ConvertAll(s => s.Cleared ? "c" : s.Unlocked ? "u" : "l"))}";
             if (!Equals(_stagePath.userData, sig))
             {
                 _stagePath.userData = sig;
@@ -444,6 +459,7 @@ namespace CtrlZed.UI.IdleShell
                     node.EnableInClassList("path-node--cleared", st.Cleared && !st.IsSelected);
                     node.EnableInClassList("path-node--current", st.IsSelected);
                     node.EnableInClassList("path-node--boss", st.IsBoss && !st.IsSelected);
+                    node.EnableInClassList("path-node--patrol", st.IsPatrol);
                     string id = st.Id;
                     bool unlocked = st.Unlocked;
                     node.clicked += () =>
@@ -453,7 +469,8 @@ namespace CtrlZed.UI.IdleShell
                     };
                     _ctx.AttachTooltip(node, () => ($"STAGE {st.Label}{(st.IsBoss ? " · BOSS" : "")}",
                         $"Rec. Power {Fmt.Number(st.RecommendedPower)}",
-                        st.Unlocked ? (st.Cleared ? "Cleared. Replay it to farm coins." : "Next up. Click to select.") : "Locked"));
+                        st.IsPatrol ? "Your squad is patrolling here while idle."
+                        : st.Unlocked ? (st.Cleared ? "Cleared. Patrol it from the Campaign tab, or replay it." : "Next up. Click to select.") : "Locked"));
                     _stagePath.Add(node);
                     if (st.IsSelected) UiTween.Pop(node, 0f, 0.7f, 0.35f);
                 }
@@ -520,6 +537,8 @@ namespace CtrlZed.UI.IdleShell
             UiTween.Pop(_runHud, 0f, 0.8f, 0.3f);
             _arenaEl.AddToClassList("arena--run");
             _arenaStatus.text = $"{run.SectorName} · IN BATTLE";
+            _arena.ClearEnemies();   // drop the patrol's enemies
+            _arenaStatus.RemoveFromClassList("arena-status--warn");
             foreach (Button t in _tabs)
             {
                 t.AddToClassList("tab--disabled");
@@ -536,6 +555,8 @@ namespace CtrlZed.UI.IdleShell
 
         private void ExitRunLayout()
         {
+            _arena.ClearEnemies();   // drop the finished run's enemies; the patrol spawns its own
+            _patrolStatus = null;
             Ui.Show(_stripHub, true);
             Ui.Show(_stripRun, false);
             Ui.Show(_idlePill, true);
@@ -548,6 +569,28 @@ namespace CtrlZed.UI.IdleShell
             }
             Ui.Show(_runPage, false);
             for (int i = 0; i < _pages.Length; i++) Ui.Show(_pages[i], i == (int)_tab);
+        }
+
+        private string _patrolStatus;
+
+        private void UpdatePatrolStatus(RunView patrol)
+        {
+            int os = patrol.OsMaxHp <= 0 ? 100 : Mathf.RoundToInt(100f * patrol.OsHp / patrol.OsMaxHp);
+            string text = $"{patrol.SectorName} · PATROLLING {patrol.StageLabel} · WAVE {patrol.Wave}/{patrol.WaveCount} · OS {os}%";
+            if (text == _patrolStatus) return;
+            _patrolStatus = text;
+            _arenaStatus.text = text;
+            _arenaStatus.EnableInClassList("arena-status--warn", os < 35);
+        }
+
+        /// <summary>The patrol was overrun. No penalty: it restarts on the same stage.</summary>
+        private void OnPatrolReset(RunFx f)
+        {
+            _arena.ClearEnemies();
+            _ctx.Toast($"Patrol overrun at {f.Text}. Regrouping and restarting.");
+            UiTween.Shake(_arenaEl, 6f, 0.35f);
+            _arenaEl.AddToClassList("patrol-flash");
+            _arenaEl.schedule.Execute(() => _arenaEl.RemoveFromClassList("patrol-flash")).StartingIn(450);
         }
 
         private void SetSpeed(int speed)
@@ -599,6 +642,8 @@ namespace CtrlZed.UI.IdleShell
                     _resultsSubtitle.text = result.FirstClear
                         ? $"{result.StageLabel} cleared for the first time!" + (result.UnlockedSectorName != null ? $"  {result.UnlockedSectorName} is now open." : "")
                         : $"{result.StageLabel} cleared again. Coins banked.";
+                    if (result.NewPatrolStageLabel != null)
+                        _resultsSubtitle.text += $"  Your squad now patrols {result.NewPatrolStageLabel}.";
                     Ui.SetText(_resultsPrimary, "NEXT STAGE  ›");
                     Ui.SetText(_resultsSecondary, "UPGRADES");
                     break;
@@ -711,6 +756,10 @@ namespace CtrlZed.UI.IdleShell
         {
             _offlineCoins.userData = 0L;
             _offlineCoins.text = "+0";
+            StageView patrolled = _model.PatrolStage;
+            _offlineText.text = patrolled != null
+                ? $"Your squad kept patrolling {patrolled.Label} while you were away."
+                : "Your squad kept watch while you were away.";
             _offlineAway.text = $"{Fmt.Duration(offline.Away)} away" + (offline.WasCapped ? " (capped)" : "");
             _offlineCap.text = $"cap {offline.Cap.TotalHours:0}h";
             _offlineRate.text = $"Rate: {offline.CoinsPerMinute:0} coins / min";

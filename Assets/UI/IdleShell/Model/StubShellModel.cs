@@ -26,6 +26,7 @@ namespace CtrlZed.UI.IdleShell
             public string leaderClassId = "defender";
             public int leaderMode = 1;
             public string selectedStageId;
+            public string patrolStageId;
             public List<string> skillLevelKeys = new List<string>();
             public List<int> skillLevelValues = new List<int>();
             public bool tutorialDone;
@@ -44,8 +45,9 @@ namespace CtrlZed.UI.IdleShell
         private readonly Dictionary<ShipClass, ClassUpgradeLevels> _levels = new Dictionary<ShipClass, ClassUpgradeLevels>();
         private OfflineView _pendingOffline;
         private StubRunSimulation _run;
+        private StubRunSimulation _patrol;
+        private float _payoutTimer;
         private float _idleAccumulator;
-        private float _idlePopTimer;
         private bool _suppressChanged;
 
         // ------------------------------------------------------------------ slots
@@ -100,9 +102,12 @@ namespace CtrlZed.UI.IdleShell
             }
             if (string.IsNullOrEmpty(_file.selectedStageId) || !_campaign.HasStage(_file.selectedStageId) || !_campaign.IsStageUnlocked(_file.selectedStageId))
                 _file.selectedStageId = (_campaign.GetNextStage() ?? _campaign.Stages[_campaign.Stages.Count - 1]).Id;
+            if (string.IsNullOrEmpty(_file.patrolStageId) || !_campaign.HasStage(_file.patrolStageId) || !_campaign.IsStageCleared(_file.patrolStageId))
+                _file.patrolStageId = _campaign.GetFurthestClearedStage()?.Id;
+            _patrol = null;
 
             OfflineEarningsResult offline = OfflineEarningsCalculator.Calculate(
-                _file.save.LastSaveUtc(), DateTime.UtcNow, FurthestStageNumber(), _file.save.bestEndlessWave, _offlineConfig);
+                _file.save.LastSaveUtc(), DateTime.UtcNow, PatrolStageNumber(), _file.save.bestEndlessWave, _offlineConfig);
             _pendingOffline = offline.HasEarnings
                 ? new OfflineView { Coins = offline.Coins, Away = offline.AwayTime, Cap = _offlineConfig.MaxDuration, CoinsPerMinute = offline.CoinsPerMinute, WasCapped = offline.WasCapped }
                 : null;
@@ -115,6 +120,7 @@ namespace CtrlZed.UI.IdleShell
         {
             if (_file == null) return;
             if (_run != null) FinishRun(RunEndReason.Retreat, notify: false);
+            _patrol = null;
             Save();
             PlayerPrefs.Save();
             _wallet.Changed -= RaiseChanged;
@@ -147,7 +153,7 @@ namespace CtrlZed.UI.IdleShell
         public long Coins => _wallet?.Coins ?? 0;
         public long Drives => _wallet?.Drives ?? 0;
         public long Power => _file == null ? 0 : ComputePower(null, Stat.Attack, 0, 0);
-        public double IdleCoinsPerMinute => _file == null ? 0 : OfflineEarningsCalculator.GetCoinsPerMinute(FurthestStageNumber(), _file.save.bestEndlessWave, _offlineConfig);
+        public double IdleCoinsPerMinute => _file == null ? 0 : OfflineEarningsCalculator.GetCoinsPerMinute(PatrolStageNumber(), _file.save.bestEndlessWave, _offlineConfig);
 
         // ------------------------------------------------------------------ squad & upgrades
 
@@ -255,6 +261,7 @@ namespace CtrlZed.UI.IdleShell
             if (IsUnlocked(shipClass)) return false;
             if (!_wallet.TrySpendDrives(def.UnlockDrives)) return false;
             _file.save.UnlockClass(def.Id);
+            _patrol = null;   // restart the patrol so the new ship joins it
             Save();
             RaiseChanged();
             return true;
@@ -428,6 +435,23 @@ namespace CtrlZed.UI.IdleShell
         }
 
         public bool IsEndlessUnlocked => _campaign != null && _campaign.IsEndlessUnlocked();
+
+        // ------------------------------------------------------------------ patrol
+
+        public StageView PatrolStage => _file == null || string.IsNullOrEmpty(_file.patrolStageId) ? null : ToView(_campaign.GetStage(_file.patrolStageId));
+
+        public bool SetPatrolStage(string stageId)
+        {
+            if (_file == null || !_campaign.HasStage(stageId) || !_campaign.IsStageCleared(stageId)) return false;
+            if (_file.patrolStageId == stageId) return true;
+            _file.patrolStageId = stageId;
+            _patrol = null;
+            Save();
+            RaiseChanged();
+            return true;
+        }
+
+        public RunView Patrol => _run == null ? _patrol?.View : null;
         public int BestEndlessWave => _file?.save.bestEndlessWave ?? 0;
 
         // ------------------------------------------------------------------ run
@@ -438,6 +462,7 @@ namespace CtrlZed.UI.IdleShell
         public void StartRun()
         {
             if (_run != null) return;
+            _patrol = null;
             StageInfo stage = _campaign.GetStage(_file.selectedStageId);
             _run = new StubRunSimulation(this, stage, StubCatalog.GetSector(stage.SectorId), StubCatalog.StageLabel(stage), GlobalIndex(stage), endless: false);
             RaiseChanged();
@@ -446,6 +471,7 @@ namespace CtrlZed.UI.IdleShell
         public void StartEndless()
         {
             if (_run != null || !IsEndlessUnlocked) return;
+            _patrol = null;
             StageInfo last = _campaign.Stages[_campaign.Stages.Count - 1];
             _run = new StubRunSimulation(this, last, StubCatalog.Sectors[StubCatalog.Sectors.Length - 1], "ENDLESS", GlobalIndex(last), endless: true);
             RaiseChanged();
@@ -473,19 +499,59 @@ namespace CtrlZed.UI.IdleShell
             if (end.HasValue) FinishRun(end.Value, notify: true);
         }
 
+        /// <summary>
+        /// Hub patrol: a looping battle on the patrol stage. Idle coins accrue at the fixed idle rate
+        /// (so online and offline earnings agree) and are paid out on patrol kills. If the patrol is
+        /// overrun it simply restarts on the same stage; nothing is lost.
+        /// </summary>
         private void TickIdle(float dt, List<RunFx> fx)
         {
             double perSecond = IdleCoinsPerMinute / 60.0;
-            if (perSecond <= 0) return;
-            _idleAccumulator += (float)(perSecond * dt);
-            _idlePopTimer += dt;
-            if (_idlePopTimer < 2.5f || _idleAccumulator < 1f) return;
-            long coins = (long)_idleAccumulator;
-            _idleAccumulator -= coins;
-            _idlePopTimer = 0;
-            float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-            fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = Mathf.Cos(angle) * 0.55f, Y = Mathf.Sin(angle) * 0.55f, Amount = coins });
-            _wallet.AddCoins(coins);
+            if (perSecond > 0) _idleAccumulator += (float)(perSecond * dt);
+
+            StageInfo stage = string.IsNullOrEmpty(_file.patrolStageId) ? null : _campaign.GetStage(_file.patrolStageId);
+            if (stage == null) { _patrol = null; return; }
+            if (_patrol == null || _patrol.Stage.Id != stage.Id) StartPatrol(stage, resets: 0);
+
+            int first = fx.Count;
+            RunEndReason? end = _patrol.Tick(dt, fx);
+
+            // Turn the battle's kill rewards into idle payouts.
+            long paid = 0;
+            for (int i = first; i < fx.Count; i++)
+            {
+                if (fx[i].Type != RunFx.Kind.EnemyKilled) continue;
+                RunFx f = fx[i];
+                f.Amount = (long)_idleAccumulator;
+                _idleAccumulator -= f.Amount;
+                paid += f.Amount;
+                fx[i] = f;
+            }
+            // No kills for a while (e.g. right after a reset): still pay what accrued.
+            _payoutTimer = paid > 0 ? 0f : _payoutTimer + dt;
+            if (_payoutTimer >= 6f && _idleAccumulator >= 1f)
+            {
+                long coins = (long)_idleAccumulator;
+                _idleAccumulator -= coins;
+                paid += coins;
+                _payoutTimer = 0f;
+                fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = 0f, Y = -0.25f, Amount = coins });
+            }
+            if (paid > 0) _wallet.AddCoins(paid);
+
+            if (end == RunEndReason.Defeat)
+            {
+                int resets = _patrol.View.PatrolResets + 1;
+                fx.Add(new RunFx { Type = RunFx.Kind.PatrolReset, Text = StubCatalog.StageLabel(stage), Amount = resets });
+                StartPatrol(stage, resets);
+            }
+        }
+
+        private void StartPatrol(StageInfo stage, int resets)
+        {
+            _patrol = new StubRunSimulation(this, stage, StubCatalog.GetSector(stage.SectorId), StubCatalog.StageLabel(stage), GlobalIndex(stage), endless: false, patrol: true);
+            _patrol.View.PatrolResets = resets;
+            _payoutTimer = 0f;
         }
 
         private void FinishRun(RunEndReason reason, bool notify)
@@ -519,6 +585,13 @@ namespace CtrlZed.UI.IdleShell
                 if (clear.UnlockedSectorId != null) result.UnlockedSectorName = StubCatalog.GetSector(clear.UnlockedSectorId).Name;
                 _wallet.AddDrives(clear.DrivesAwarded);
                 _file.save.completedFirstRun = true;
+                // A new furthest clear becomes the patrol stage ("cleared 1-2 → now patrolling 1-2").
+                StageInfo patrol = string.IsNullOrEmpty(_file.patrolStageId) ? null : _campaign.GetStage(_file.patrolStageId);
+                if (clear.IsFirstClear && (patrol == null || GlobalIndex(run.Stage) > GlobalIndex(patrol)))
+                {
+                    _file.patrolStageId = run.Stage.Id;
+                    result.NewPatrolStageLabel = StubCatalog.StageLabel(run.Stage);
+                }
                 StageInfo next = _campaign.GetNextStage();
                 if (next != null) _file.selectedStageId = next.Id;
             }
@@ -579,6 +652,7 @@ namespace CtrlZed.UI.IdleShell
                 Cleared = _campaign.IsStageCleared(stage.Id),
                 Unlocked = _campaign.IsStageUnlocked(stage.Id),
                 IsSelected = _file.selectedStageId == stage.Id,
+                IsPatrol = _file.patrolStageId == stage.Id,
                 RecommendedPower = stage.RecommendedPower,
                 FirstClearDrives = _campaign.IsStageCleared(stage.Id) ? 0 : stage.FirstClearDrives,
             };
@@ -591,10 +665,11 @@ namespace CtrlZed.UI.IdleShell
             return 0;
         }
 
-        private int FurthestStageNumber()
+        /// <summary>1-based number of the patrol stage (0 = none). Idle and offline income scale with it.</summary>
+        private int PatrolStageNumber()
         {
-            StageInfo furthest = _campaign?.GetFurthestClearedStage();
-            return furthest == null ? 0 : GlobalIndex(furthest) + 1;
+            if (_campaign == null || string.IsNullOrEmpty(_file?.patrolStageId)) return 0;
+            return GlobalIndex(_campaign.GetStage(_file.patrolStageId)) + 1;
         }
 
         /// <summary>Power now, optionally with extra levels on one class stat and/or the OS HP.</summary>

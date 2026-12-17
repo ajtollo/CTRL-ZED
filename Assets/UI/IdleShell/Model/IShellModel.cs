@@ -58,6 +58,14 @@ namespace CtrlZed.UI.IdleShell
         StageView SelectedStage { get; }
         void SelectStage(string stageId);
         bool IsEndlessUnlocked { get; }
+
+        // ---- patrol (hub idle battle) ----
+        /// <summary>The cleared stage the squad patrols while in the hub; null until the first clear.</summary>
+        StageView PatrolStage { get; }
+        /// <summary>Patrol to a cleared stage. Idle income follows the patrol stage.</summary>
+        bool SetPatrolStage(string stageId);
+        /// <summary>The live patrol battle shown in the hub arena; null with no patrol stage or during a run.</summary>
+        RunView Patrol { get; }
         int BestEndlessWave { get; }
 
         // ---- run ----

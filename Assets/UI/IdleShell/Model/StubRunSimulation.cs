@@ -28,6 +28,7 @@ namespace CtrlZed.UI.IdleShell
             public float X;
             public float Y;
             public float StealthTimer;
+            public float ImmunityTimer;     // after a hit the ship ignores damage (real battle: PlayerCombat)
         }
 
         private sealed class Enemy
@@ -37,7 +38,10 @@ namespace CtrlZed.UI.IdleShell
             public float MaxHp;
             public float Speed;
             public float StunTimer;
-            public float Attack;
+            public float Attack;            // core damage per leak/contact, as a share of OS max HP
+            public float Atk;               // flat hit on a ship: Atk - Defense, min 1 (real battle: CharacterBattleState)
+            public Ship Target;             // null = heading for the core
+            public float RetargetTimer;
             public float ContactTimer;
         }
 
@@ -46,9 +50,19 @@ namespace CtrlZed.UI.IdleShell
         private const float ShipRange = 0.75f;
         private const float BreachInterval = 14f;
 
+        // Squad damage, matching the real battle (Phase 1): EnemyFollow / CharacterBattleState / PlayerCombat.
+        public const float EnemyBaseAtk = 12f;          // per hit before Defense; scaled by wave and Power/rec
+        public const float BossBaseAtk = 36f;
+        public const float HitImmunitySeconds = 2f;     // PlayerCombat.immunityDuration
+        private const float AggroRange = 0.57f;         // 4 world units in arena space
+        private const float RetargetInterval = 0.5f;
+        private const float ContactDistance = 0.14f;
+
         public readonly RunView View = new RunView();
         public readonly StageInfo Stage;
         public readonly bool Endless;
+        /// <summary>Hub patrol: waves loop forever, no breach timer, never reports victory.</summary>
+        public readonly bool Patrol;
 
         private readonly StubShellModel _model;
         private readonly List<Ship> _ships = new List<Ship>();
@@ -69,14 +83,16 @@ namespace CtrlZed.UI.IdleShell
         private bool _bossSpawned;
         private float _osHp;
         private float _time;
-        private int _nextEnemyId;
+        // Static so ids stay unique across runs and patrol restarts (the arena keys enemies by id).
+        private static int _nextEnemyId;
         private readonly EndlessScalingConfig _endlessConfig = new EndlessScalingConfig();
 
-        public StubRunSimulation(StubShellModel model, StageInfo stage, StubCatalog.SectorDef sector, string label, int globalIndex, bool endless)
+        public StubRunSimulation(StubShellModel model, StageInfo stage, StubCatalog.SectorDef sector, string label, int globalIndex, bool endless, bool patrol = false)
         {
             _model = model;
             Stage = stage;
             Endless = endless;
+            Patrol = patrol && !endless;
             _bossStage = stage.IsBoss && !endless;
             _enemyClass = sector.EnemyClass;
 
@@ -161,7 +177,7 @@ namespace CtrlZed.UI.IdleShell
 
             // OS regen and breach timer.
             _osHp = Mathf.Min(View.OsMaxHp, _osHp + _osRegen * dt);
-            View.BreachSeconds -= dt;
+            if (!Patrol) View.BreachSeconds -= dt;
             if (View.BreachSeconds <= 0f)
             {
                 View.BreachSeconds = _breachInterval;
@@ -178,9 +194,7 @@ namespace CtrlZed.UI.IdleShell
             View.OsHp = Mathf.Max(0, Mathf.RoundToInt(_osHp));
             if (_osHp <= 0f) return RunEndReason.Defeat;
 
-            bool anyAlive = false;
-            foreach (Ship s in _ships) anyAlive |= !s.View.Down;
-            if (!anyAlive) return RunEndReason.Defeat;
+            // Losing every ship does not end the run (real battle: GameplayManager); only the OS falling does.
 
             // Wave progress.
             View.WaveProgress01 = _bossStage && IsBossWave
@@ -190,7 +204,14 @@ namespace CtrlZed.UI.IdleShell
             bool waveDone = IsBossWave ? _bossSpawned && _enemies.Count == 0 : _killsThisWave >= _killsNeeded;
             if (waveDone)
             {
-                if (!Endless && View.Wave >= View.WaveCount)
+                if (Patrol && View.Wave >= View.WaveCount)
+                {
+                    // Patrol loops the stage: back to wave 1.
+                    View.PatrolLoop++;
+                    View.Wave = 1;
+                    BeginWave();
+                }
+                else if (!Endless && View.Wave >= View.WaveCount)
                 {
                     if (_enemies.Count == 0) return RunEndReason.Victory;
                 }
@@ -267,6 +288,7 @@ namespace CtrlZed.UI.IdleShell
                 MaxHp = hp,
                 Speed = (boss ? 0.05f : Random.Range(0.08f, 0.13f)) * (Endless ? 1f + View.Wave * 0.01f : 1f),
                 Attack = boss ? 0.08f : 0.06f,
+                Atk = (boss ? BossBaseAtk : EnemyBaseAtk) * waveScale / _strength,
             };
             _enemies.Add(enemy);
             View.Enemies.Add(enemy.View);
@@ -303,6 +325,7 @@ namespace CtrlZed.UI.IdleShell
                 s.View.X = s.X;
                 s.View.Y = s.Y;
                 if (s.StealthTimer > 0) s.StealthTimer -= dt;
+                if (s.ImmunityTimer > 0) s.ImmunityTimer -= dt;
             }
         }
 
@@ -335,18 +358,36 @@ namespace CtrlZed.UI.IdleShell
                     RemoveEnemy(i);
                     continue;
                 }
-                Vector2 next = pos - pos / dist * e.Speed * dt;
+                // Every ~0.5s pick the nearest alive, visible ship in aggro range; otherwise go for the core.
+                e.RetargetTimer -= dt;
+                if (e.RetargetTimer <= 0f || (e.Target != null && !CanTarget(e.Target)))
+                {
+                    e.RetargetTimer = RetargetInterval;
+                    e.Target = NearestTargetableShip(pos, AggroRange);
+                }
+
+                Vector2 next;
+                if (e.Target != null)
+                {
+                    // Chase the ship and stop at contact distance instead of walking through it.
+                    Vector2 to = new Vector2(e.Target.X, e.Target.Y) - pos;
+                    float d = to.magnitude;
+                    float stopAt = ContactDistance * 0.85f;
+                    next = d > stopAt ? pos + to / d * Mathf.Min(e.Speed * dt, d - stopAt) : pos;
+                }
+                else next = pos - pos / dist * e.Speed * dt;
                 e.View.X = next.x;
                 e.View.Y = next.y;
 
-                // Touching a ship chips its hull.
+                // Contact: any alive, visible ship touching the enemy takes one flat hit,
+                // then is immune for HitImmunitySeconds however many enemies touch it.
                 foreach (Ship s in _ships)
                 {
-                    if (s.View.Down || s.StealthTimer > 0f) continue;
+                    if (!CanTarget(s) || s.ImmunityTimer > 0f) continue;
                     float dx = s.X - e.View.X, dy = s.Y - e.View.Y;
-                    if (dx * dx + dy * dy > 0.02f) continue;
-                    float dmg = Mathf.Max(1f, s.MaxHp * 0.09f / _strength - s.Defense * 0.2f) * dt;
-                    s.Hp -= dmg;
+                    if (dx * dx + dy * dy > ContactDistance * ContactDistance) continue;
+                    s.Hp -= Mathf.Max(1f, e.Atk - s.Defense);
+                    s.ImmunityTimer = HitImmunitySeconds;
                     if (s.Hp <= 0f)
                     {
                         s.Hp = 0f;
@@ -356,6 +397,22 @@ namespace CtrlZed.UI.IdleShell
                     s.View.Hp01 = s.Hp / s.MaxHp;
                 }
             }
+        }
+
+        private static bool CanTarget(Ship s) => !s.View.Down && s.StealthTimer <= 0f;
+
+        private Ship NearestTargetableShip(Vector2 from, float range)
+        {
+            Ship best = null;
+            float bestSq = range * range;
+            foreach (Ship s in _ships)
+            {
+                if (!CanTarget(s)) continue;
+                float dx = s.X - from.x, dy = s.Y - from.y;
+                float sq = dx * dx + dy * dy;
+                if (sq <= bestSq) { bestSq = sq; best = s; }
+            }
+            return best;
         }
 
         private void ShipsFire(float dt, List<RunFx> fx)

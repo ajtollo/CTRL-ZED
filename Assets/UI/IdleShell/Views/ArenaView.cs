@@ -218,7 +218,7 @@ namespace CtrlZed.UI.IdleShell
                     }
                     break;
                 case RunFx.Kind.EnemyKilled:
-                    FloatText($"+{Fmt.Number(f.Amount)}", RunToPx(f.X, f.Y), "float-text");
+                    if (f.Amount > 0) FloatText($"+{Fmt.Number(f.Amount)}", RunToPx(f.X, f.Y), "float-text");
                     break;
                 case RunFx.Kind.CoreHit:
                     UiTween.Shake(_core, 6f, 0.3f);

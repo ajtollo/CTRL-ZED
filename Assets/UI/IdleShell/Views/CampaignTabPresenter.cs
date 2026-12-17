@@ -40,7 +40,7 @@ namespace CtrlZed.UI.IdleShell
             StageView selected = _ctx.Model.SelectedStage;
             if (_viewSectorId == null) _viewSectorId = selected?.SectorId ?? sectors[0].Id;
 
-            var sig = new System.Text.StringBuilder(_viewSectorId).Append(selected?.Id).Append(_ctx.Model.IsEndlessUnlocked).Append(_ctx.Model.BestEndlessWave);
+            var sig = new System.Text.StringBuilder(_viewSectorId).Append(selected?.Id).Append(_ctx.Model.IsEndlessUnlocked).Append(_ctx.Model.BestEndlessWave).Append('|').Append(_ctx.Model.PatrolStage?.Id);
             foreach (SectorView s in sectors)
                 foreach (StageView st in s.Stages) sig.Append(st.Cleared ? 'c' : st.Unlocked ? 'u' : 'l');
             if (Equals(_stageList.userData, sig.ToString())) return;
@@ -96,6 +96,31 @@ namespace CtrlZed.UI.IdleShell
             else if (st.IsSelected) row.Add(Ui.Text("SELECTED", "pill", "pill--magenta"));
             else if (st.Cleared) row.Add(Ui.Text("CLEARED", "pill", "pill--cyan"));
             else row.Add(Ui.Text("NEW", "pill", "pill--lime"));
+
+            // Cleared stages can be patrolled while idle in the hub.
+            if (st.Cleared)
+            {
+                if (st.IsPatrol)
+                {
+                    VisualElement tag = Ui.El("pill", "pill--patrol");
+                    tag.Add(Ui.Icon("icon--eye", "icon--sm"));
+                    tag.Add(Ui.Text("PATROLLING", "pill--patrol__text"));
+                    row.Add(tag);
+                }
+                else
+                {
+                    Button patrol = Ui.Btn("PATROL", null, "btn", "btn--ghost", "btn--sm", "stage-row__patrol");
+                    patrol.clicked += () =>
+                    {
+                        if (_ctx.Model.SetPatrolStage(st.Id)) _ctx.Toast($"Now patrolling {st.Label}", good: true);
+                    };
+                    // Don't let the row's select-for-deploy click fire too.
+                    patrol.RegisterCallback<ClickEvent>(e => e.StopPropagation());
+                    _ctx.AttachTooltip(patrol, () => ($"PATROL {st.Label}", "Idle battle in the hub",
+                        "The squad fights this stage on a loop while you're in the hub. Idle and offline coins scale with the patrol stage. If it's overrun it just restarts."));
+                    row.Add(patrol);
+                }
+            }
 
             if (st.Unlocked)
             {

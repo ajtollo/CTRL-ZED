@@ -12,6 +12,16 @@ The redesigned CTRL-ZED UI from the Figma file "CTRL-ZED Redesign", page "Redesi
 
 The scene is not in Build Settings. Add it there when it should replace the old menus.
 
+## Patrol (idle battle in the hub)
+
+While you're in the hub, the squad patrols a cleared stage. The arena runs a real, looping battle on that stage.
+
+- The patrol stage defaults to your furthest cleared stage. It moves forward automatically when you first clear a new one.
+- In the Campaign tab, PATROL on any cleared stage switches the patrol there. The patrolled node on the strip has a cyan ring.
+- Idle and offline coins scale with the patrol stage. Coins accrue at that fixed rate and are paid out on patrol kills, so online and offline earnings match.
+- If the patrol is overrun (its OS falls), it just restarts on the same stage. Nothing is lost.
+- Deploying pauses the patrol. It resumes when you return to the hub.
+
 ## Desktop controls
 
 | Key | Action |

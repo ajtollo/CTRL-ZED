@@ -95,6 +95,7 @@ namespace CtrlZed.UI.IdleShell
         public bool Cleared;
         public bool Unlocked;
         public bool IsSelected;
+        public bool IsPatrol;       // the stage the squad patrols in the hub
         public long RecommendedPower;
         public int FirstClearDrives;
     }
@@ -156,6 +157,8 @@ namespace CtrlZed.UI.IdleShell
         public int Kills;
         public long Power;
         public long RecommendedPower;
+        public int PatrolLoop;      // hub patrol only: how many times the stage has looped
+        public int PatrolResets;    // hub patrol only: how many times the patrol was overrun and restarted
         public List<RunShipView> Ships = new List<RunShipView>();
         public List<RunEnemyView> Enemies = new List<RunEnemyView>();
     }
@@ -163,7 +166,7 @@ namespace CtrlZed.UI.IdleShell
     /// <summary>Things that happened during the last run tick, for one-shot effects.</summary>
     public struct RunFx
     {
-        public enum Kind { EnemyKilled, CoreHit, ShipShot, SkillCast, ShipDown }
+        public enum Kind { EnemyKilled, CoreHit, ShipShot, SkillCast, ShipDown, PatrolReset }
 
         public Kind Type;
         public float X;
@@ -185,6 +188,7 @@ namespace CtrlZed.UI.IdleShell
         public long Power;
         public long NextRecommendedPower;  // the goal for the "next" bar
         public string NextStageLabel;
+        public string NewPatrolStageLabel;  // set when this clear moved the hub patrol forward
     }
 
     /// <summary>A suggested purchase ("best buy") with its power gain.</summary>

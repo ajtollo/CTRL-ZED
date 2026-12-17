@@ -5,7 +5,7 @@
         <ui:VisualElement name="welcomeCard" class="panel modal">
             <ui:Label text="WELCOME BACK" class="display ribbon ribbon--cyan" />
             <ui:VisualElement class="offline-art icon icon--sleep" />
-            <ui:Label text="Your squad kept patrolling while you were away." class="modal__sub" />
+            <ui:Label name="offlineText" text="Your squad kept patrolling while you were away." class="modal__sub" />
             <ui:VisualElement class="row">
                 <ui:VisualElement class="icon icon--lg icon--coin" />
                 <ui:Label name="offlineCoins" text="+0" class="display modal__big" />
