@@ -17,8 +17,8 @@ using ShellRunEnd = CtrlZed.UI.IdleShell.RunEndReason;
 ///    campaign, best times, offline earnings, onboarding flags.
 ///  - Battles run inside the shell (the same battle as the stand-in, built from the profile's stats,
 ///    orders and perks). A finished run is paid out with <see cref="Profile.ApplyRun"/>.
-///  - Hub patrol also runs in the shell. The game has no patrol stage yet, so the choice is kept in
-///    PlayerPrefs per slot (default: the furthest cleared stage).
+///  - Hub patrol also runs in the shell, on Profile.PatrolStageId (the player's pick, else the furthest
+///    cleared stage).
 ///  - Not in the game yet, so empty / zero here: skill upgrades, leader movement mode, Endless.
 /// </summary>
 public sealed class GameShellModel : IShellModel, IRunSimHost
@@ -29,7 +29,8 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     public event Action Changed;
     public event Action<RunResult> RunEnded;
 
-    private const string PatrolKey = "CtrlZed.IdleShell.Game.PatrolStage.Slot";
+    // Before the save had a patrol stage the shell kept it here; read once on load and moved into the save.
+    private const string LegacyPatrolKey = "CtrlZed.IdleShell.Game.PatrolStage.Slot";
 
     private int _slot = -1;
     private StubRunSimulation _run;
@@ -79,6 +80,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         _run = null;
         _patrol = null;
         _idleAccumulator = 0f;
+        MigrateLegacyPatrol();
         Service.Changed += OnProfileChanged;
         Changed?.Invoke();
     }
@@ -363,12 +365,16 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     // ------------------------------------------------------------------ patrol (kept by the shell)
 
     /// <summary>The stage the squad patrols in the hub: the player's pick, else the furthest cleared stage.</summary>
-    private string PatrolStageIdFor(Profile p)
+    private static string PatrolStageIdFor(Profile p) => p?.PatrolStageId;
+
+    private void MigrateLegacyPatrol()
     {
-        if (p == null || _slot < 0) return null;
-        string id = PlayerPrefs.GetString(PatrolKey + _slot, "");
-        if (!string.IsNullOrEmpty(id) && p.Campaign.HasStage(id) && p.Campaign.IsStageCleared(id)) return id;
-        return p.Campaign.GetFurthestClearedStage()?.Id;
+        string key = LegacyPatrolKey + _slot;
+        if (!PlayerPrefs.HasKey(key)) return;
+        string id = PlayerPrefs.GetString(key, "");
+        if (!string.IsNullOrEmpty(id) && string.IsNullOrEmpty(Service.Profile.Data.patrolStageId)) Service.Profile.SetPatrolStage(id);
+        PlayerPrefs.DeleteKey(key);
+        PlayerPrefs.Save();
     }
 
     private StageInfo PatrolStageInfo()
@@ -390,10 +396,9 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     public bool SetPatrolStage(string stageId)
     {
         Profile p = P;
-        if (p == null || !p.Campaign.HasStage(stageId) || !p.Campaign.IsStageCleared(stageId)) return false;
+        if (p == null) return false;
         if (PatrolStageIdFor(p) == stageId) return true;
-        PlayerPrefs.SetString(PatrolKey + _slot, stageId);
-        PlayerPrefs.Save();
+        if (!p.SetPatrolStage(stageId)) return false;
         _patrol = null;
         Changed?.Invoke();
         return true;
@@ -523,7 +528,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         // A new furthest clear becomes the patrol stage ("cleared 1-2 → now patrolling 1-2").
         if (r.FirstClear)
         {
-            PlayerPrefs.DeleteKey(PatrolKey + _slot);
+            p.SetPatrolStage(null);         // follow the furthest clear again
             string patrol = PatrolStageIdFor(p);
             if (patrol != previousPatrol && patrol == run.Stage.Id) result.NewPatrolStageLabel = StubCatalog.StageLabel(run.Stage);
         }

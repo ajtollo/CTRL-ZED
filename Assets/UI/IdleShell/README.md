@@ -17,7 +17,8 @@ The redesigned CTRL-ZED UI from the Figma file "CTRL-ZED Redesign", page "Redesi
 - **Use Real Game Model** (`useGameModel` on): `GameShellModel`. Saves, coins, Drives, upgrades, OS, perks, squad, orders, campaign, best times, offline earnings and onboarding flags all come from `ProfileService` / `Profile`. Shell slot 0–2 = game slot 1–3 (`profile_slot{n}.json`).
 - **Use Stand-in Model** (`useGameModel` off): `StubShellModel`, with its own PlayerPrefs saves. Use it to try UI changes without touching real saves.
 - Battles run inside the shell on both models (`StubRunSimulation`, reading stats, orders and perks through `IRunSimHost`). With the real model a finished run is paid out by `Profile.ApplyRun` (coins, first-clear Drives, best time, next stage). The old Gameplay scene isn't used.
-- Not in the game save yet, so kept elsewhere or empty on the real model: the patrol stage choice (PlayerPrefs per slot, default the furthest clear), skill upgrades, Endless.
+- The patrol stage is the save's `Profile.PatrolStageId` (your pick, else the furthest clear).
+- Not in the game save yet, so empty on the real model: skill upgrades, Endless.
 
 ## Onboarding
 
@@ -95,4 +96,4 @@ Runs are a small simulation in `StubRunSimulation` so they can be watched. It co
 
 ## Plugging in more of the real game
 
-The adapter is `Assets/UI/IdleShellGame/GameShellModel.cs`. When the game save gains patrol, skill upgrades or Endless, replace the matching placeholder there (each is marked "isn't in the game yet"). The UI code does not change.
+The adapter is `Assets/UI/IdleShellGame/GameShellModel.cs`. When the game save gains skill upgrades or Endless, replace the matching placeholder there (each is marked "isn't in the game yet"). The UI code does not change.
