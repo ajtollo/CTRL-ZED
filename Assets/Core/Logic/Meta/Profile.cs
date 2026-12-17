@@ -59,6 +59,13 @@ namespace CtrlZed.Logic.Meta
         public bool NewBestEndlessWave { get; internal set; }
         /// <summary>10-wave milestones passed beyond the previous best (each pays Drives).</summary>
         public int EndlessMilestones { get; internal set; }
+
+        // Commander
+        /// <summary>XP this payout gave (first clear, first par, new Endless best).</summary>
+        public long Xp { get; internal set; }
+        public bool BeatParFirstTime { get; internal set; }
+        /// <summary>Levels gained by this payout (0 if none).</summary>
+        public int LevelUps { get; internal set; }
     }
 
     /// <summary>
@@ -67,7 +74,7 @@ namespace CtrlZed.Logic.Meta
     /// Pure C#: the game wraps it in a service that loads and saves <see cref="Data"/>.
     /// Every change is written straight into <see cref="Data"/>, then <see cref="Changed"/> fires.
     /// </summary>
-    public sealed class Profile
+    public sealed partial class Profile
     {
         /// <summary>Pass as the amount to buy as many levels as the wallet covers.</summary>
         public const int BuyMax = int.MaxValue;
@@ -100,6 +107,7 @@ namespace CtrlZed.Logic.Meta
                 Data.leaderClassId = Squad.Count > 0 ? Squad[0] : null;
             if (!IsSelectable(Data.selectedStageId))
                 Data.selectedStageId = (Campaign.GetNextStage() ?? Campaign.Stages[Campaign.Stages.Count - 1]).Id;
+            InitCommander();
         }
 
         /// <summary>Fires on every change, including plain coin/Drive gains (e.g. patrol kills). Saving can wait a few seconds.</summary>
@@ -377,6 +385,7 @@ namespace CtrlZed.Logic.Meta
                     rewards.Drives = clear.DrivesAwarded;
                     rewards.UnlockedEndless = clear.UnlockedEndless;
                     if (clear.DrivesAwarded > 0) Wallet.AddDrives(clear.DrivesAwarded);
+                    rewards.Xp += Commander.XpPerStageNumber * CampaignCatalog.StageNumber(stageId);
                     Data.clearedStageIds = Campaign.ExportClearedStageIds();
                     var next = Campaign.GetNextStage();
                     if (next != null) Data.selectedStageId = next.Id;
@@ -388,9 +397,17 @@ namespace CtrlZed.Logic.Meta
                     SetBest(stageId, rewards.Seconds);
                     rewards.NewBestTime = true;
                 }
+                // First win under par: XP once per stage.
+                if (rewards.Seconds <= ParSeconds(stageId) && !Data.parBeatenStageIds.Contains(stageId))
+                {
+                    Data.parBeatenStageIds.Add(stageId);
+                    rewards.BeatParFirstTime = true;
+                    rewards.Xp += Commander.XpForPar;
+                }
                 Data.completedFirstRun = true;
             }
 
+            if (rewards.Xp > 0) rewards.LevelUps = GrantXp(rewards.Xp);
             RaiseChanged();
             return rewards;
         }
@@ -439,10 +456,12 @@ namespace CtrlZed.Logic.Meta
                 if (m.Drives > 0) Wallet.AddDrives(m.Drives);
                 if (m.IsNewBest)
                 {
+                    rewards.Xp += Commander.XpPerEndlessWave * (m.NewBest - BestEndlessWave);
                     Data.bestEndlessWave = m.NewBest;
                     rewards.NewBestEndlessWave = true;
                 }
             }
+            if (rewards.Xp > 0) rewards.LevelUps = GrantXp(rewards.Xp);
             RaiseChanged();
             return rewards;
         }
@@ -500,9 +519,14 @@ namespace CtrlZed.Logic.Meta
 
         private void OnWalletChanged()
         {
+            // Career: lifetime earned and spent coins, from the change since the last update.
+            long delta = Wallet.Coins - Data.coins;
+            if (delta > 0) Data.lifetimeCoins += delta;
+            else if (delta < 0) Data.coinsSpent -= delta;
             Data.coins = Wallet.Coins;
             Data.drives = Wallet.Drives;
             Changed?.Invoke(); // routine: a purchase that spent this also raises ImportantChanged
+            CheckAchievements();
         }
 
         // ---------------- OS perks ----------------
@@ -602,7 +626,7 @@ namespace CtrlZed.Logic.Meta
         {
             PendingOffline = null;
             if (Data.lastSaveUtcTicks <= 0) return null; // brand-new profile
-            var result = OfflineEarningsCalculator.CalculateAtRate(Data.LastSaveUtc(), nowUtc, OfflineCoinsPerMinute, Catalog.Offline);
+            var result = OfflineEarningsCalculator.CalculateAtRate(Data.LastSaveUtc(), nowUtc, OfflineCoinsPerMinute, OfflineConfigForRank());
             if (result.HasEarnings) PendingOffline = result;
             return PendingOffline;
         }
@@ -613,12 +637,15 @@ namespace CtrlZed.Logic.Meta
             if (PendingOffline == null) return 0;
             long coins = PendingOffline.Value.Coins;
             PendingOffline = null;
+            Data.offlineCollections++;
             Wallet.AddCoins(coins);
             return coins;
         }
 
         private void RaiseChanged()
         {
+            // Unlock achievements first, so one change still raises ImportantChanged once.
+            CheckAchievements(raiseImportant: false);
             Changed?.Invoke();
             ImportantChanged?.Invoke();
         }

@@ -48,6 +48,30 @@ namespace CtrlZed.Logic.Save
         /// <summary>UTC ticks of the last save (DateTime.Ticks of a UTC DateTime). 0 = never.</summary>
         public long lastSaveUtcTicks;
 
+        // Commander profile (see Profile commander section). All default to zero/empty on older saves.
+        public string commanderName;
+        public long commanderXp;
+        /// <summary>UTC ticks when the save was created ("since Dec 2026"). 0 = unknown.</summary>
+        public long createdUtcTicks;
+        public double secondsPlayed;
+        // Career counters
+        public long totalKills;
+        public long patrolKills;
+        public long bossKills;
+        public long lifetimeCoins;
+        public long coinsSpent;
+        public int retreats;
+        public int offlineCollections;
+        public int ironCoreClears;   // stage wins with the OS above 90% HP
+        public int closeCallWins;    // stage wins with the OS under 10% HP
+        /// <summary>Stages whose par time has been beaten at least once (XP is paid once per stage).</summary>
+        public List<string> parBeatenStageIds = new List<string>();
+        // Achievements
+        public List<string> achievementsUnlocked = new List<string>();
+        public List<string> achievementsClaimed = new List<string>();
+        /// <summary>Achievement milestones already paid (one per <c>Commander.AchievementsPerMilestone</c> unlocks).</summary>
+        public int achievementMilestonesPaid;
+
         public static readonly string[] StartingClassIds = { "defender", "enforcer" };
 
         /// <summary>A fresh profile: no currency, the two starting classes unlocked.</summary>
@@ -56,6 +80,7 @@ namespace CtrlZed.Logic.Save
             var data = new SaveDataV2();
             data.unlockedClassIds.AddRange(StartingClassIds);
             data.lastSaveUtcTicks = ToUtcTicks(utcNow);
+            data.createdUtcTicks = data.lastSaveUtcTicks;
             return data;
         }
 

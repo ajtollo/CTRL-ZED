@@ -153,10 +153,11 @@ namespace CtrlZed.Tests.EditMode.Meta
         {
             var p = NewProfile();
             p.ApplyRun("1-1", true, 0, 600);
+            long before = p.Coins;   // the first clear's XP may have paid level-up coins
             var r = p.ApplyRun("1-1", true, 50, 500);
             Assert.IsFalse(r.FirstClear);
             Assert.AreEqual(0, r.Drives);
-            Assert.AreEqual(50, p.Coins);
+            Assert.AreEqual(before + 50, p.Coins);
         }
 
         [Test]
@@ -219,12 +220,16 @@ namespace CtrlZed.Tests.EditMode.Meta
         {
             var p = NewProfile();
             RunRewards last = null;
+            int stageDrives = 0;
             for (int n = 1; n <= CampaignCatalog.StageCount; n++)
+            {
                 last = p.ApplyRun(CampaignCatalog.StageId(n), true, 0, 600);
+                stageDrives += last.Drives;
+            }
             Assert.IsTrue(last.UnlockedEndless);
             Assert.IsTrue(p.Campaign.IsEndlessUnlocked());
-            // 8 normal stages x1 + 2 bosses x3
-            Assert.AreEqual(8 + 6, p.Drives);
+            // 8 normal stages x1 + 2 bosses x3 (achievement milestones pay on top)
+            Assert.AreEqual(8 + 6, stageDrives);
         }
 
         [Test]

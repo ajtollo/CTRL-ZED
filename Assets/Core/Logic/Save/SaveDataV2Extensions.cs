@@ -99,6 +99,18 @@ namespace CtrlZed.Logic.Save
             RepairIdList(ref data.unlockedClassIds, nameof(data.unlockedClassIds), repairs);
             RepairIdList(ref data.unlockedPerkIds, nameof(data.unlockedPerkIds), repairs);
             RepairIdList(ref data.clearedStageIds, nameof(data.clearedStageIds), repairs);
+            // Commander fields came later: older saves load them as zero/null, which is fine.
+            data.parBeatenStageIds ??= new List<string>();
+            data.achievementsUnlocked ??= new List<string>();
+            data.achievementsClaimed ??= new List<string>();
+            data.commanderXp = ClampNonNegative(data.commanderXp, nameof(data.commanderXp), repairs);
+            data.totalKills = ClampNonNegative(data.totalKills, nameof(data.totalKills), repairs);
+            data.patrolKills = ClampNonNegative(data.patrolKills, nameof(data.patrolKills), repairs);
+            data.bossKills = ClampNonNegative(data.bossKills, nameof(data.bossKills), repairs);
+            data.lifetimeCoins = ClampNonNegative(data.lifetimeCoins, nameof(data.lifetimeCoins), repairs);
+            data.coinsSpent = ClampNonNegative(data.coinsSpent, nameof(data.coinsSpent), repairs);
+            if (double.IsNaN(data.secondsPlayed) || double.IsInfinity(data.secondsPlayed) || data.secondsPlayed < 0) data.secondsPlayed = 0;
+            if (data.createdUtcTicks < 0 || data.createdUtcTicks > DateTime.MaxValue.Ticks) data.createdUtcTicks = 0;
 
             if (data.unlockedClassIds.Count == 0)
             {
