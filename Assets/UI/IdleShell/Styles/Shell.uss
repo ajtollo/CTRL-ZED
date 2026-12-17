@@ -2028,3 +2028,280 @@
 .orders-well .hint {
     white-space: normal;
 }
+
+/* ============================================================
+   COMMANDER PROFILE (chip, Commander dialog, Achievements dialog)
+   ============================================================ */
+
+.commander-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 16px 8px 8px;
+    border-radius: 40px;
+    border-color: var(--cyan);
+    background-color: var(--space-800);
+    transition-duration: 0.12s;
+}
+
+.commander-chip:hover {
+    translate: 0 -2px;
+    border-color: var(--white);
+}
+
+.commander-chip__body {
+    margin-left: 10px;
+}
+
+.commander-chip__row {
+    align-items: center;
+}
+
+.commander-chip__name {
+    font-size: 20px;
+    color: var(--white);
+    margin-right: 8px;
+}
+
+.rank-pill {
+    background-color: var(--violet);
+    color: var(--white);
+    font-size: 11px;
+}
+
+.cmd-xp--chip {
+    width: 120px;
+    height: 10px;
+    flex-grow: 0;
+    margin: 4px 8px 0 0;
+}
+
+.cmd-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    border-width: 2px;
+    border-color: var(--ink);
+    background-color: var(--magenta);
+    color: var(--white);
+    font-size: 12px;
+    -unity-text-align: middle-center;
+}
+
+/* avatar: the leader ship in a ring coloured by rank */
+.cmd-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    border-width: 4px;
+    border-color: var(--panel-line);
+    background-color: var(--space-700);
+    align-items: center;
+    justify-content: center;
+}
+
+.cmd-avatar--chip { width: 56px; height: 56px; border-radius: 28px; }
+.cmd-avatar--big { width: 116px; height: 116px; border-radius: 58px; border-width: 7px; }
+
+.cmd-avatar__art {
+    width: 70%;
+    height: 70%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.cmd-level {
+    position: absolute;
+    bottom: -8px;
+    padding: 0 6px 1px 6px;
+    border-radius: 7px;
+    border-width: 2px;
+    border-color: var(--ink);
+    background-color: var(--amber);
+    color: var(--ink);
+    font-size: 11px;
+    -unity-text-align: middle-center;
+}
+
+.cmd-avatar--big > .cmd-level { font-size: 16px; bottom: -12px; padding: 1px 10px 2px 10px; }
+
+.rank--0 { border-color: var(--panel-line); }
+.rank--1 { border-color: var(--cyan); }
+.rank--2 { border-color: var(--lime); }
+.rank--3 { border-color: var(--amber); }
+.rank--4 { border-color: var(--violet); }
+.rank--5 { border-color: var(--magenta); }
+
+/* dialogs */
+.cmd-modal {
+    width: 680px;
+    align-items: stretch;
+}
+
+.ach-modal {
+    width: 900px;
+    align-items: stretch;
+}
+
+.cmd-modal > .ribbon,
+.ach-modal > .ribbon {
+    align-self: center;
+}
+
+.cmd-hero {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.cmd-hero__body {
+    flex-grow: 1;
+    margin-left: 18px;
+}
+
+.cmd-name {
+    font-size: 32px;
+    color: var(--ink);
+    margin-right: 10px;
+}
+
+.cmd-name-field {
+    width: 260px;
+    font-size: 20px;
+    margin-right: 8px;
+}
+
+.cmd-tags {
+    flex-direction: row;
+    margin: 4px 0 8px 0;
+}
+
+.cmd-tags > .pill { margin-right: 6px; font-size: 12px; }
+
+.cmd-xp-head {
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.cmd-xp { height: 14px; flex-grow: 0; margin: 4px 0 4px 0; }
+
+.cmd-section {
+    margin-bottom: 12px;
+}
+
+.cmd-section__head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.cmd-section__title {
+    font-size: 18px;
+    color: var(--ink);
+}
+
+.cmd-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.cmd-stat {
+    width: 32%;
+    margin-bottom: 8px;
+    padding: 6px 12px 8px 12px;
+}
+
+.cmd-stat__value {
+    font-size: 22px;
+    color: var(--ink);
+}
+
+.cmd-actions {
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.cmd-actions > .btn { margin: 0 8px 0 8px; min-width: 200px; }
+
+/* achievement rows */
+.ach-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 8px 12px 10px 12px;
+}
+
+.ach-row--done { background-color: #F3FFE6; }
+.ach-row--hidden { background-color: var(--panel-well); }
+
+.ach-medal {
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    border-width: 3px;
+    border-color: var(--ink);
+    background-color: var(--panel-line);
+    align-items: center;
+    justify-content: center;
+    margin-right: 12px;
+}
+
+.ach-medal--done { background-color: var(--amber); }
+
+.ach-row__body { flex-grow: 1; flex-shrink: 1; }
+
+.ach-row__name { font-size: 15px; color: var(--ink); }
+.ach-row__desc { font-size: 12px; color: var(--muted); white-space: normal; }
+
+.ach-row__progress {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 4px;
+}
+
+.ach-row__progress > .bar { height: 10px; margin-right: 8px; }
+.ach-row__count { font-size: 11px; color: var(--muted); min-width: 70px; -unity-text-align: middle-right; }
+
+.ach-row__reward { margin-left: 10px; }
+
+.ach-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.ach-grid > .ach-row { width: 49.3%; }
+
+.ach-scroll { max-height: 400px; }
+
+.ach-summary {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.ach-summary__count { font-size: 30px; color: var(--ink); margin-right: 16px; }
+.ach-summary__body { flex-grow: 1; margin-right: 16px; }
+
+.ach-tabs {
+    flex-direction: row;
+    margin-bottom: 10px;
+}
+
+.ach-tab {
+    flex-grow: 1;
+    margin: 0 3px 0 3px;
+    padding: 4px 6px 5px 6px;
+    font-size: 13px;
+    border-bottom-width: 4px;
+    background-color: var(--panel);
+}
+
+.ach-tab--active { background-color: var(--ink); color: var(--white); }
+
+.btn--claim { padding: 3px 12px 4px 12px; font-size: 13px; border-bottom-width: 4px; background-color: var(--lime); }

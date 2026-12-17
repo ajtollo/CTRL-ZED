@@ -75,6 +75,17 @@ namespace CtrlZed.UI.IdleShell
         RunView Patrol { get; }
         int BestEndlessWave { get; }
 
+        // ---- commander profile ----
+        CommanderView GetCommander();
+        /// <summary>All achievements, or one group's.</summary>
+        IReadOnlyList<AchievementView> GetAchievements(AchievementGroup? group = null);
+        bool ClaimAchievement(string id);
+        int ClaimAllAchievements();
+        bool SetCommanderName(string name);
+        /// <summary>Raised when a commander level is reached (new level) and when an achievement unlocks (its name).</summary>
+        event Action<int> LevelUp;
+        event Action<string> AchievementUnlocked;
+
         // ---- run ----
         bool IsRunning { get; }
         RunView Run { get; }

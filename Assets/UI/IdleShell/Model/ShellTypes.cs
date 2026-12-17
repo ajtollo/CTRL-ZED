@@ -191,6 +191,60 @@ namespace CtrlZed.UI.IdleShell
         public long Amount;
         public ShipClass Ship;
         public string Text;
+        public bool Boss;       // EnemyKilled: the kill was a boss
+    }
+
+    /// <summary>The commander: identity, level and rank, career stats, achievement summary.</summary>
+    public sealed class CommanderView
+    {
+        public string Name;
+        public int Slot;                 // 1-based
+        public ShipClass AvatarClass;    // the leader ship, shown as the avatar
+        public int Level;
+        public bool IsMaxLevel;
+        public long XpIntoLevel;
+        public long XpForNext;           // 0 at the max level
+        public string RankLabel;         // "RANGER · II"
+        public int RankIndex;            // 0 Recruit … 5 Root (ring colour)
+        public double OfflineCapHours;
+        public long CoinsForNextLevel;
+        // Career
+        public DateTime? SinceUtc;
+        public long Power;
+        public string FurthestStage;     // "1-4", or "—"
+        public int StagesCleared;
+        public int StageCount;
+        public int Ships;
+        public int ShipsTotal;
+        public int BestEndlessWave;
+        public TimeSpan TimePlayed;
+        public long TotalKills;
+        public long BossKills;
+        public long LifetimeCoins;
+        // Achievements
+        public int AchievementsUnlocked;
+        public int AchievementsTotal;
+        public int AchievementsClaimable;
+        public int NextMilestoneAt;
+        public int MilestoneDrives;
+    }
+
+    public enum AchievementGroup { Campaign, Squad, Combat, Economy, Secret }
+
+    public sealed class AchievementView
+    {
+        public string Id;
+        public string Name;              // "???" for a secret one still locked
+        public string Description;
+        public AchievementGroup Group;
+        public long Progress;
+        public long Target;
+        public int Drives;
+        public int Xp;
+        public bool Unlocked;
+        public bool Claimed;
+        public bool Hidden;              // secret and still locked
+        public bool Claimable => Unlocked && !Claimed;
     }
 
     public sealed class RunResult
@@ -211,6 +265,8 @@ namespace CtrlZed.UI.IdleShell
         public bool NewBestTime;
         public bool UnlockedEndless;
         public string NewPatrolStageLabel;  // set when this clear moved the hub patrol forward
+        public long Xp;                     // commander XP from this payout (first clear, par, Endless best)
+        public int LevelUps;
     }
 
     /// <summary>A suggested purchase ("best buy") with its power gain.</summary>

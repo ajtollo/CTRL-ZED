@@ -37,6 +37,10 @@ namespace CtrlZed.UI.IdleShell
 
         public event Action Changed;
         public event Action<RunResult> RunEnded;
+#pragma warning disable CS0067 // the stand-in has no commander progression
+        public event Action<int> LevelUp;
+        public event Action<string> AchievementUnlocked;
+#pragma warning restore CS0067
 
         private readonly OfflineEarningsConfig _offlineConfig = new OfflineEarningsConfig { CoinsPerMinutePerStage = 12, CoinsPerMinutePerEndlessWave = 4 };
         private readonly List<SectorInfo> _sectorInfos = StubCatalog.BuildCampaign();
@@ -486,6 +490,28 @@ namespace CtrlZed.UI.IdleShell
             Save();
             RaiseChanged();
         }
+
+        // Commander profile: the stand-in shows a fixed level-1 commander and no achievements.
+        public CommanderView GetCommander() => _file == null ? null : new CommanderView
+        {
+            Name = "Commander",
+            Slot = ActiveSlot + 1,
+            Level = 1,
+            XpForNext = 100,
+            RankLabel = "RECRUIT · I",
+            OfflineCapHours = 8,
+            Power = Power,
+            FurthestStage = "—",
+            StageCount = 10,
+            Ships = 2,
+            ShipsTotal = StubCatalog.Classes.Length,
+            NextMilestoneAt = 4,
+            MilestoneDrives = 5,
+        };
+        public IReadOnlyList<AchievementView> GetAchievements(AchievementGroup? group = null) => new List<AchievementView>();
+        public bool ClaimAchievement(string id) => false;
+        public int ClaimAllAchievements() => 0;
+        public bool SetCommanderName(string name) => false;
 
         public bool IsEndlessUnlocked => _campaign != null && _campaign.IsEndlessUnlocked();
 

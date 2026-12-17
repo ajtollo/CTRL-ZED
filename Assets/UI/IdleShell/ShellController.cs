@@ -60,6 +60,7 @@ namespace CtrlZed.UI.IdleShell
         private OsTabPresenter _os;
         private CampaignTabPresenter _campaign;
         private RunPanelPresenter _runPanel;
+        private CommanderPresenter _commander;
         // overlays
         private StartScreenPresenter _start;
         private VisualElement _welcome, _welcomeCard, _results, _resultsCard, _settings, _quickBuyList;
@@ -213,6 +214,10 @@ namespace CtrlZed.UI.IdleShell
             _os = new OsTabPresenter(_pages[2], _ctx);
             _campaign = new CampaignTabPresenter(_pages[3], _ctx, DeployEndless);
             _runPanel = new RunPanelPresenter(_runPage, _ctx);
+            _commander = new CommanderPresenter(_root, _model, _ctx, PlaySfx)
+            {
+                CanOpen = () => _mode == Mode.Hub && !WelcomeOpen && !SettingsOpen && _coachId == null,
+            };
 
             // Welcome back
             _welcome = Ui.Q<VisualElement>(_root, "welcomeBack");
@@ -288,8 +293,9 @@ namespace CtrlZed.UI.IdleShell
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            // Keep keyboard focus off buttons so Space/Enter only act through the hotkeys below.
-            _root.focusController?.focusedElement?.Blur();
+            // Keep keyboard focus off buttons so Space/Enter only act through the hotkeys below
+            // (except while the commander name is being typed).
+            if (_commander == null || !_commander.IsTyping) _root.focusController?.focusedElement?.Blur();
 
             HandleHotkeys();
             if (SettingsOpen || _mode == Mode.Start) return;
@@ -342,10 +348,12 @@ namespace CtrlZed.UI.IdleShell
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (SettingsOpen) CloseSettings();
+                else if (_commander != null && _commander.HandleEscape()) { }
                 else OpenSettings();
                 return;
             }
             if (SettingsOpen) return;
+            if (_commander != null && _commander.IsOpen) return;   // dialogs over the hub take no hotkeys
 
             switch (_mode)
             {
@@ -449,6 +457,7 @@ namespace CtrlZed.UI.IdleShell
             if (_mode == Mode.Start || _model.ActiveSlot < 0) return;
 
             _slotLabel.text = $"SLOT {_model.ActiveSlot + 1}";
+            _commander?.RefreshChip();
             UiTween.Count(_coinsValue, _model.Coins, Fmt.Number);
             UiTween.Count(_drivesValue, _model.Drives, Fmt.Number);
 
@@ -630,6 +639,7 @@ namespace CtrlZed.UI.IdleShell
         private void EnterRunLayout()
         {
             if (!_model.IsRunning) return;
+            _commander?.CloseAll();
             _mode = Mode.Run;
             _ctx.HideTooltip();
             RunView run = _model.Run;
@@ -791,6 +801,11 @@ namespace CtrlZed.UI.IdleShell
                     Ui.SetText(_resultsSecondary, "UPGRADES");
                     break;
             }
+            // Commander XP from this payout (first clear, first par, new Endless best).
+            if (result.Xp > 0)
+                _resultsSubtitle.text += result.LevelUps > 0
+                    ? $"  +{Fmt.Number(result.Xp)} XP: commander level up!"
+                    : $"  +{Fmt.Number(result.Xp)} commander XP.";
             _resultsCoins.userData = 0L;
             _resultsCoins.text = "+0";
             _resultsDrives.text = $"+{result.Drives}";

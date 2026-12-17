@@ -16,9 +16,25 @@
 
         <ui:VisualElement name="hub" class="hub">
             <ui:VisualElement name="topBar" class="top-bar">
-                <ui:VisualElement name="logoPlate" class="panel logo-plate">
-                    <ui:Label text="CTRL-ZED" class="display logo-text" />
-                    <ui:Label name="slotLabel" text="SLOT 1" class="pill slot-pill" />
+                <!-- Commander chip: opens the Commander profile dialog (built in CommanderPresenter). -->
+                <ui:VisualElement name="commanderChip" class="panel commander-chip">
+                    <ui:VisualElement name="chipAvatar" class="cmd-avatar cmd-avatar--chip" picking-mode="Ignore">
+                        <ui:VisualElement name="chipAvatarArt" class="cmd-avatar__art ship--enforcer" picking-mode="Ignore" />
+                        <ui:Label name="chipLevel" text="LV 1" class="cmd-level" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="commander-chip__body" picking-mode="Ignore">
+                        <ui:VisualElement class="row commander-chip__row" picking-mode="Ignore">
+                            <ui:Label name="chipName" text="Commander" class="display commander-chip__name" picking-mode="Ignore" />
+                            <ui:Label name="chipRank" text="RECRUIT · I" class="pill rank-pill" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="row commander-chip__row" picking-mode="Ignore">
+                            <ui:VisualElement name="chipXp" class="bar bar--light cmd-xp cmd-xp--chip" picking-mode="Ignore">
+                                <ui:VisualElement class="bar__fill bar__fill--cyan" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:Label name="slotLabel" text="SLOT 1" class="pill slot-pill" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Label name="chipBadge" text="0" class="cmd-badge hidden" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement class="grow" />
                 <ui:VisualElement name="powerPlate" class="power-plate">

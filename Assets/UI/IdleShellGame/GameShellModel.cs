@@ -28,6 +28,9 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
 
     public event Action Changed;
     public event Action<RunResult> RunEnded;
+    public event Action<int> LevelUp;
+    public event Action<string> AchievementUnlocked;
+    private Profile _hooked;   // the profile whose level / achievement events are forwarded
 
     // Before the save had a patrol stage the shell kept it here; read once on load and moved into the save.
     private const string LegacyPatrolKey = "CtrlZed.IdleShell.Game.PatrolStage.Slot";
@@ -85,8 +88,25 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         ResetPatrolRate();
         MigrateLegacyPatrol();
         Service.Changed += OnProfileChanged;
+        HookProfile(Service.Profile);
         Changed?.Invoke();
     }
+
+    private void HookProfile(Profile p)
+    {
+        if (_hooked != null)
+        {
+            _hooked.LevelUp -= OnLevelUp;
+            _hooked.AchievementUnlocked -= OnAchievementUnlocked;
+        }
+        _hooked = p;
+        if (p == null) return;
+        p.LevelUp += OnLevelUp;
+        p.AchievementUnlocked += OnAchievementUnlocked;
+    }
+
+    private void OnLevelUp(int level) => LevelUp?.Invoke(level);
+    private void OnAchievementUnlocked(AchievementDef def) => AchievementUnlocked?.Invoke(def.Name);
 
     /// <summary>Saves and leaves the slot. The profile stays loaded in ProfileService: a battle may need it.</summary>
     public void SaveAndUnload()
@@ -96,6 +116,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         _patrol = null;
         Service.Save();
         Service.Changed -= OnProfileChanged;
+        HookProfile(null);
         _slot = -1;
     }
 
@@ -114,7 +135,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
             {
                 Coins = r.Coins,
                 Away = r.AwayTime,
-                Cap = Service.Catalog.Offline.MaxDuration,
+                Cap = p.OfflineCap,           // grows by 1 h per commander rank
                 CoinsPerMinute = r.CoinsPerMinute,
                 WasCapped = r.WasCapped,
             };
@@ -385,6 +406,85 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         else p.SelectStage(stageId);
     }
 
+    // ------------------------------------------------------------------ commander profile
+
+    public CommanderView GetCommander()
+    {
+        Profile p = P;
+        if (p == null) return null;
+        CommanderLevel lv = p.CommanderLevel;
+        int furthest = p.FurthestClearedStage;
+        return new CommanderView
+        {
+            Name = p.CommanderName,
+            Slot = _slot + 1,
+            AvatarClass = ClassOf(p.Leader),
+            Level = lv.Level,
+            IsMaxLevel = lv.IsMax,
+            XpIntoLevel = lv.XpIntoLevel,
+            XpForNext = lv.XpForNext,
+            RankLabel = lv.RankLabel,
+            RankIndex = lv.RankIndex,
+            OfflineCapHours = p.OfflineCap.TotalHours,
+            CoinsForNextLevel = lv.IsMax ? 0 : Commander.CoinsForReaching(lv.Level + 1),
+            SinceUtc = p.CreatedUtc,
+            Power = p.Power,
+            FurthestStage = furthest > 0 ? CampaignCatalog.StageId(furthest) : "—",
+            StagesCleared = p.Data.clearedStageIds.Count,
+            StageCount = CampaignCatalog.StageCount,
+            Ships = p.Squad.Count,
+            ShipsTotal = Service.Catalog.Classes.Count,
+            BestEndlessWave = p.BestEndlessWave,
+            TimePlayed = p.TimePlayed,
+            TotalKills = p.Data.totalKills,
+            BossKills = p.Data.bossKills,
+            LifetimeCoins = p.Data.lifetimeCoins,
+            AchievementsUnlocked = p.AchievementsUnlockedCount,
+            AchievementsTotal = p.Achievements.Count,
+            AchievementsClaimable = p.AchievementsClaimableCount,
+            NextMilestoneAt = Math.Min(p.NextAchievementMilestone, p.Achievements.Count),
+            MilestoneDrives = Commander.DrivesPerMilestone,
+        };
+    }
+
+    public IReadOnlyList<AchievementView> GetAchievements(AchievementGroup? group = null)
+    {
+        Profile p = P;
+        var list = new List<AchievementView>();
+        if (p == null) return list;
+        AchievementCategory? cat = group.HasValue ? (AchievementCategory)(int)group.Value : (AchievementCategory?)null;
+        foreach (AchievementStatus s in p.GetAchievements(cat))
+        {
+            bool hidden = s.Def.IsSecret && !s.Unlocked;
+            list.Add(new AchievementView
+            {
+                Id = s.Def.Id,
+                Name = hidden ? "???" : s.Def.Name,
+                Description = hidden ? "Secret achievement" : s.Def.Description,
+                Group = (AchievementGroup)(int)s.Def.Category,
+                Progress = s.Progress,
+                Target = s.Def.Target,
+                Drives = s.Def.Drives,
+                Xp = s.Def.Xp,
+                Unlocked = s.Unlocked,
+                Claimed = s.Claimed,
+                Hidden = hidden,
+            });
+        }
+        return list;
+    }
+
+    public bool ClaimAchievement(string id) => P != null && P.ClaimAchievement(id);
+    public int ClaimAllAchievements() => P?.ClaimAllAchievements() ?? 0;
+    public bool SetCommanderName(string name) => P != null && P.SetCommanderName(name);
+
+    private static ShipClass ClassOf(string classId)
+    {
+        foreach (StubCatalog.ClassDef def in StubCatalog.Classes)
+            if (def.Id == classId) return def.Class;
+        return StubCatalog.Classes[0].Class;
+    }
+
     public bool IsEndlessUnlocked => P?.IsEndlessUnlocked ?? false;
 
     private StageView ToView(Profile p, StageInfo stage) => new StageView
@@ -489,6 +589,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     public void Tick(float deltaTime, List<RunFx> fx)
     {
         if (P == null) return;
+        P.RecordPlayTime(deltaTime);
         if (_run == null)
         {
             TickPatrol(deltaTime, fx);
@@ -499,7 +600,21 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         // Kill coins go into the wallet as they're earned, so the coin counter grows during the run.
         long paid = KillCoins(fx, first);
         if (paid > 0) P.Wallet.AddCoins(paid);
+        RecordKills(fx, first, patrol: false);
         if (end.HasValue) FinishRun(end.Value, notify: true);
+    }
+
+    /// <summary>Career kills and commander XP (patrol kills count a tenth).</summary>
+    private void RecordKills(List<RunFx> fx, int first, bool patrol)
+    {
+        int kills = 0, bosses = 0;
+        for (int i = first; i < fx.Count; i++)
+        {
+            if (fx[i].Type != RunFx.Kind.EnemyKilled) continue;
+            kills++;
+            if (fx[i].Boss) bosses++;
+        }
+        if (kills > 0) P.RecordKills(kills, bosses, patrol);
     }
 
     private static long KillCoins(List<RunFx> fx, int first)
@@ -525,6 +640,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         // Same kill coins as a deploy on this stage (StagePlan.CoinsForKill, coin magnet included).
         long paid = KillCoins(fx, first);
         if (paid > 0) P.Wallet.AddCoins(paid);
+        RecordKills(fx, first, patrol: true);
 
         _patrolTime += dt;
         if (paid > 0) _patrolIncome.Enqueue((_patrolTime, paid));
@@ -559,6 +675,8 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         RunRewards r = run.Endless
             ? p.ApplyEndlessRun(Mathf.Max(0, view.Wave - 1), view.CoinsEarned, view.Seconds, coinsAlreadyPaid: true)
             : p.ApplyRun(run.Stage.Id, reason == ShellRunEnd.Victory, view.CoinsEarned, view.Seconds, coinsAlreadyPaid: true);
+        p.RecordRunEnd(reason == ShellRunEnd.Victory && !run.Endless, reason == ShellRunEnd.Retreat,
+            view.OsMaxHp > 0 ? view.OsHp / (double)view.OsMaxHp : 0);
 
         var result = new RunResult
         {
@@ -576,6 +694,8 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
             ParSeconds = view.ParSeconds,
             PreviousBestSeconds = r.PreviousBestSeconds,
             NewBestTime = r.NewBestTime,
+            Xp = r.Xp,
+            LevelUps = r.LevelUps,
         };
         // A new furthest clear becomes the patrol stage ("cleared 1-2 → now patrolling 1-2").
         if (r.FirstClear)

@@ -671,7 +671,7 @@ namespace CtrlZed.UI.IdleShell
             View.CoinsEarned += coins;
             View.Kills++;
             _killsThisWave++;
-            fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = target.View.X, Y = target.View.Y, Amount = coins });
+            fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = target.View.X, Y = target.View.Y, Amount = coins, Boss = target.View.IsBoss });
             if (index >= 0) RemoveEnemy(index);
         }
 
