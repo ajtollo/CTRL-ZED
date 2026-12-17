@@ -31,6 +31,15 @@ namespace CtrlZed.Logic.Save
         public List<string> clearedStageIds = new List<string>();
         public int bestEndlessWave;
         public bool completedFirstRun;
+        public bool tutorialDone;
+
+        // Campaign selection and speed-run records
+        public string selectedStageId;
+        public List<StageTimeEntry> stageBestTimes = new List<StageTimeEntry>();
+
+        // Squad
+        public string leaderClassId;
+        public List<ShipOrdersEntry> shipOrders = new List<ShipOrdersEntry>();
 
         /// <summary>UTC ticks of the last save (DateTime.Ticks of a UTC DateTime). 0 = never.</summary>
         public long lastSaveUtcTicks;
@@ -59,6 +68,40 @@ namespace CtrlZed.Logic.Save
     }
 
     /// <summary>Per-class upgrade levels, keyed by a stable classId.</summary>
+    /// <summary>Fastest winning clear of a stage, in seconds of game time.</summary>
+    [Serializable]
+    public class StageTimeEntry
+    {
+        public string stageId;
+        public double bestSeconds;
+
+        public StageTimeEntry() { }
+
+        public StageTimeEntry(string stageId, double bestSeconds)
+        {
+            this.stageId = stageId;
+            this.bestSeconds = bestSeconds;
+        }
+    }
+
+    /// <summary>A ship's battle orders: stance and target priority (stored as ints of the Combat enums).</summary>
+    [Serializable]
+    public class ShipOrdersEntry
+    {
+        public string classId;
+        public int stance;
+        public int priority;
+
+        public ShipOrdersEntry() { }
+
+        public ShipOrdersEntry(string classId, int stance, int priority)
+        {
+            this.classId = classId;
+            this.stance = stance;
+            this.priority = priority;
+        }
+    }
+
     [Serializable]
     public class ClassLevelsEntry
     {

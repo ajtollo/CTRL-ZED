@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using CtrlZed.Logic.Economy;
 
 public class CharacterService : IStatHandler
 {
@@ -12,6 +13,18 @@ public class CharacterService : IStatHandler
 
     public event Action onLevelUp;
     public event Action onStatChange;
+
+    // Phase 2: stats bought with coins (from the profile). When set they replace base x level scaling.
+    private ShipStats? upgraded;
+    public bool HasUpgradedStats => upgraded.HasValue;
+    /// <summary>Weapon fire-rate multiplier from upgrades (1 when not upgraded).</summary>
+    public float FireRateMultiplier => upgraded.HasValue ? (float)upgraded.Value.FireRate : 1f;
+
+    public void SetUpgradedStats(ShipStats stats)
+    {
+        upgraded = stats;
+        onStatChange?.Invoke();
+    }
     // // (Optional) dictionary if you want expandable stat system
     // private Dictionary<int, float> baseStats = new Dictionary<int, float>();
 
@@ -89,10 +102,10 @@ public class CharacterService : IStatHandler
     // Derived Stats (scaled by character level - matches enemy progression)
     private float GetLevelMultiplier() => 1 + (_data.currentLevel * LevelScalingFactor);
 
-    public int GetAttack() => Mathf.RoundToInt(ApplyModifiers("ATK", _data.baseData.baseAttack * GetLevelMultiplier()));
-    public int GetDefense() => Mathf.RoundToInt(ApplyModifiers("DEF", _data.baseData.defense * GetLevelMultiplier()));
+    public int GetAttack() => Mathf.RoundToInt(ApplyModifiers("ATK", upgraded.HasValue ? (float)upgraded.Value.Attack : _data.baseData.baseAttack * GetLevelMultiplier()));
+    public int GetDefense() => Mathf.RoundToInt(ApplyModifiers("DEF", upgraded.HasValue ? (float)upgraded.Value.Defense : _data.baseData.defense * GetLevelMultiplier()));
     public int GetDexterity() => Mathf.RoundToInt(ApplyModifiers("DEX", _data.baseData.dex));
-    public int GetMaxHealth() => Mathf.RoundToInt(ApplyModifiers("HP", _data.baseData.baseHealth * GetLevelMultiplier()));
+    public int GetMaxHealth() => Mathf.RoundToInt(ApplyModifiers("HP", upgraded.HasValue ? (float)upgraded.Value.Health : _data.baseData.baseHealth * GetLevelMultiplier()));
     public Dictionary<string, int> GetStatMap()
     {
         return new()

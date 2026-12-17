@@ -17,7 +17,13 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
 
     public bool isDead => currentHP <= 0;
     public float CurrentHP => currentHP;
+    /// <summary>Stage scaling, boss settings and coin value; null for enemies spawned outside a stage plan.</summary>
+    public EnemySpawnInfo SpawnInfo { get; private set; }
+    public bool IsBoss => SpawnInfo != null && SpawnInfo.IsBoss;
+    public CtrlZed.Logic.Combat.EnemyRole Role => config != null ? config.role : CtrlZed.Logic.Combat.EnemyRole.Charger;
     private bool hasDied;
+    /// <summary>True once killed, leaked or removed (even before the object is destroyed).</summary>
+    public bool IsGone => hasDied;
     private readonly List<IStatProvider> statProviders = new();
 
     // Cached service references
@@ -26,9 +32,10 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
     private ILootManager lootManager;
     private IWaveManager waveManager;
 
-    public void Initialize(EnemyConfig config)
+    public void Initialize(EnemyConfig config, EnemySpawnInfo spawnInfo = null)
     {
         this.config = config;
+        SpawnInfo = spawnInfo;
 
         // Cache services
         soundService = ServiceLocator.Get<ISoundService>();
@@ -39,7 +46,9 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
         // Calculate level-based scaling
         var playerService = ServiceLocator.Get<IPlayerManager>()?.playerService;
         playerLevel = playerService?.GetLevel() ?? 1;
-        levelMultiplier = 1 + (playerLevel * levelScalingFactor);
+        // Campaign stages scale enemies by stage; otherwise fall back to the old player-level scaling.
+        levelMultiplier = spawnInfo != null ? spawnInfo.StatMultiplier : 1 + (playerLevel * levelScalingFactor);
+        if (spawnInfo != null && spawnInfo.Scale != 1f) transform.localScale *= spawnInfo.Scale;
 
         // Set HP after calculating multiplier
         currentHP = GetMaxHealth();
@@ -112,7 +121,10 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
         {
             EnemyId = GetEntityId(),
             Position = transform.position,
-            Leaked = leaked
+            Leaked = leaked,
+            Silent = isSilent && !leaked,
+            IsBoss = IsBoss,
+            Coins = isSilent || leaked || SpawnInfo == null ? 0 : SpawnInfo.Coins,
         });
 
         // Still need direct call for silent kills (no wave report)
@@ -203,10 +215,10 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
         return (basevalue + flat) * (1 + percentAdd) * percentMult;
     }
     // Derived Stats (scaled by player level)
-    public int GetAttack() => Mathf.RoundToInt(ApplyModifiers("ATK", (config.baseDamage + (config.difficultyMultiplier * 2)) * levelMultiplier));
+    public int GetAttack() => Mathf.RoundToInt(ApplyModifiers("ATK", (config.baseDamage + (config.difficultyMultiplier * 2)) * levelMultiplier * (SpawnInfo?.AttackMultiplier ?? 1f)));
     public int GetDefense() => Mathf.RoundToInt(ApplyModifiers("DEF", (config.defense + (config.difficultyMultiplier * 1.5f)) * levelMultiplier));
     public int GetDexterity() => Mathf.RoundToInt(ApplyModifiers("DEX", config.dex));
-    public int GetMaxHealth() => Mathf.RoundToInt(ApplyModifiers("HP", (config.maxHealth + (config.difficultyMultiplier * 10)) * levelMultiplier));
+    public int GetMaxHealth() => Mathf.RoundToInt(ApplyModifiers("HP", (config.maxHealth + (config.difficultyMultiplier * 10)) * levelMultiplier * (SpawnInfo?.HpMultiplier ?? 1f)));
     public int GetSpeed() => Mathf.RoundToInt(ApplyModifiers("SPD", config.dex));
     public Dictionary<string, int> GetStatMap()
     {

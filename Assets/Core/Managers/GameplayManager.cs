@@ -4,6 +4,8 @@ using System.Linq;
 using UnityEngine;
 using Cysharp.Threading.Tasks;
 using UnityEngine.UI;
+using CtrlZed.Logic.Campaign;
+using CtrlZed.Logic.Meta;
 
 public enum GameplayState { None, Start, Playing, Revive, End }
 public enum GameplayEndGameState { DeathOnTimer, LevelComplete, Retreat }
@@ -42,6 +44,11 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     public RunEndReason? LastRunEndReason { get; private set; }
     private OSCore osCore;
     private ClickBoostController clickBoost;
+    private RunRewardCollector rewardCollector;
+
+    /// <summary>The campaign stage being played (waves, scaling, coin values).</summary>
+    public StagePlan Stage { get; private set; }
+    public RunRewardCollector Rewards => rewardCollector;
 
     public string ActiveTeamID
     {
@@ -192,7 +199,7 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
         waveManager.PauseWave(true);
         RunSpeed.Reset();
 
-        var stageId = ServiceLocator.TryGet<ILevelManager>()?.activeLevel?.levelID;
+        var stageId = Stage?.StageId ?? ServiceLocator.TryGet<ILevelManager>()?.activeLevel?.levelID;
         Debug.Log($"[GameplayManager] Run ended: {reason} (stage {stageId})");
         SceneEventBus.Publish(new RunEndedEvent { Reason = reason, StageId = stageId });
 
@@ -249,40 +256,56 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     // Internal methods called by states
     public void SetupLevelInternal()
     {
-        var levelManager = ServiceLocator.Get<ILevelManager>();
-        if (levelManager.activeLevel == null)
-        {
-            // No stage selected (e.g. level select not built yet): play the next campaign stage.
-            levelManager.activeLevel = levelManager.GetDefaultLevel();
-            Debug.LogWarning($"[GameplayManager] No level selected, defaulting to '{levelManager.activeLevel?.levelName ?? "NONE"}'");
-        }
-        var currentLevel = levelManager.activeLevel;
-        if (currentLevel == null)
-        {
-            Debug.LogError("[GameplayManager] No levels found in Resources/Levels - cannot start a run.");
-            return;
-        }
+        // Phase 2/3: the run comes from the save profile: the selected campaign stage, the squad
+        // (unlocked classes with their bought stats) and the OS upgrades.
+        var profile = ProfileService.Instance.EnsureLoaded();
+        int stageNumber = CampaignCatalog.StageNumber(profile.SelectedStageId);
+        if (stageNumber == 0) stageNumber = 1;
+        Stage = StagePlanner.Build(stageNumber);
+        waveManager.SetWaveConfig(WaveConfig.FromStage(Stage));
+        Debug.Log($"[GameplayManager] Stage {Stage.StageId}: {Stage.Waves.Count} waves, par {RunRewardCollector.FormatTime(Stage.ParSeconds)}, " +
+                  $"enemies x{Stage.EnemyStatMultiplier:F2}, squad power {profile.Power} vs recommended {profile.Campaign.GetStage(Stage.StageId).RecommendedPower}");
 
-        parallaxBackground.SetupParallaxLayerMaterial(currentLevel.background);
-        waveManager.SetWaveConfig(currentLevel.waveSet.waves);
+        // Background still comes from the authored level assets while they exist.
+        var currentLevel = ServiceLocator.Get<ILevelManager>().activeLevel;
+        if (currentLevel != null) parallaxBackground.SetupParallaxLayerMaterial(currentLevel.background);
         soundService.Play(SoundCategory.BGM, SoundType.BGM_Gameplay1, 0.5f);
 
-        // Auto-battle: the OS core sits at the arena centre (full HP each run); clicks boost fire rate.
+        // Auto-battle: the OS core (full HP each run); clicks boost fire rate.
         LastRunEndReason = null;
-        if (osCore == null) osCore = OSCore.Create(followerManager.ArenaCenter, playerManager.playerService);
-        else osCore.Initialize(playerManager.playerService);
+        if (osCore == null) osCore = OSCore.Create(followerManager.ArenaCenter, (float)profile.OsMaxHealth, (float)profile.OsRegen);
+        else osCore.Initialize((float)profile.OsMaxHealth, (float)profile.OsRegen);
         if (clickBoost == null) clickBoost = ClickBoostController.Create(transform);
+        if (rewardCollector == null) rewardCollector = RunRewardCollector.Create(transform, profile, Stage);
+        else rewardCollector.Begin(profile, Stage);
         gameplayUI.StartStateSetup();
 
-        var teams = ServiceLocator.Get<ITeamManager>().GetActiveTeam();
+        SetupSquad(profile);
+    }
 
-        foreach (var team in teams)
+    /// <summary>Spawns the squad: unlocked classes, leader first, each with its upgraded stats.</summary>
+    private void SetupSquad(Profile profile)
+    {
+        var ids = profile.Squad.ToList();
+        if (ids.Remove(profile.Leader)) ids.Insert(0, profile.Leader);
+
+        var battleStates = new List<CharacterBattleState>();
+        foreach (var id in ids)
         {
-            deadTeams[team.GetData().teamID] = false;
+            var ship = ClassRegistry.CreateShip(id);
+            if (ship == null) continue;
+            var service = new CharacterService(ship);
+            service.SetUpgradedStats(profile.GetShipStats(id));
+            battleStates.Add(new CharacterBattleState(service));
         }
 
-        activeTeamID = teams[0].GetData().teamID;
-        HandleTeamChange();
+        var followerObjects = followerManager.Initialize(battleStates);
+        playerGameplayManager.Initialize(followerObjects, inputService);
+        gameplayUI.SetupCharacterUI(battleStates);
+        followerManager.SwitchTo(0);
+
+        // Apply any purchased antivirus buffs to all characters in the scene
+        ServiceLocator.Get<IStatusEffectManager>()?.ApplyAllStoredBuffsToScene();
     }
     public void HandleTeamChangeInternal() => HandleTeamChange();
     private void HandleTeamChange()

@@ -35,3 +35,10 @@ public struct EnemyLeakedEvent
 {
     public float Damage;
 }
+
+/// <summary>After a run ends and its rewards are saved: coins, Drives, first clear, clear time and best time.</summary>
+public struct RunRewardsEvent
+{
+    public CtrlZed.Logic.Meta.RunRewards Rewards;
+    public RunEndReason Reason;
+}

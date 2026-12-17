@@ -11,14 +11,16 @@ public class EnemySpawner : MonoBehaviour
     public Transform minPos;
     public Transform maxPos;
     public GameObject prefab;
-    public void SpawnEnemy(EnemyConfig enemyConfig)
+    public EnemyService SpawnEnemy(EnemyConfig enemyConfig, EnemySpawnInfo spawnInfo = null)
     {
         Vector2 spawnPoint = GetRandomSpawnPoint();
         var go = Instantiate(prefab, spawnPoint, Quaternion.identity);
-        go.GetComponent<EnemyService>().Initialize(enemyConfig);
+        var enemy = go.GetComponent<EnemyService>();
+        enemy.Initialize(enemyConfig, spawnInfo);
 
         // Apply any active antivirus debuffs to the newly spawned enemy
         ServiceLocator.Get<IStatusEffectManager>()?.ApplyActiveBuffsToEntity(go);
+        return enemy;
     }
 
     public Vector2 GetRandomSpawnPoint()
