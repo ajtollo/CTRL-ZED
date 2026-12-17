@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CtrlZed.Logic.Campaign;
+using CtrlZed.Logic.Combat;
 using CtrlZed.Logic.Economy;
 using CtrlZed.Logic.Idle;
 using CtrlZed.Logic.Save;
@@ -16,7 +17,8 @@ namespace CtrlZed.UI.IdleShell
     /// </summary>
     public sealed class StubShellModel : IShellModel
     {
-        private const string PrefsKey = "CtrlZed.IdleShell.Slot";
+        // v2: 10-stage campaign (stage ids "1-1" … "1-10"). Old v1 slots used the 4-sector ids.
+        internal const string PrefsKey = "CtrlZed.IdleShell.v2.Slot";
         private const int SlotCount = 3;
 
         [Serializable]
@@ -172,9 +174,50 @@ namespace CtrlZed.UI.IdleShell
                     UnlockCostDrives = def.UnlockDrives,
                     CanAffordUnlock = def.UnlockDrives > 0 && _wallet.CanAfford(Currency.Drives, def.UnlockDrives),
                     SkillNames = def.Skills,
+                    Stance = GetStance(def.Class),
+                    Priority = GetPriority(def.Class),
                 });
             }
             return list;
+        }
+
+        // ------------------------------------------------------------------ squad orders
+
+        internal ShipStance GetStance(ShipClass shipClass) => _file == null
+            ? ShipTactics.DefaultOrders(StubCatalog.Get(shipClass).Id).stance
+            : (ShipStance)OrdersOf(shipClass).stance;
+
+        internal TargetPriority GetPriority(ShipClass shipClass) => _file == null
+            ? ShipTactics.DefaultOrders(StubCatalog.Get(shipClass).Id).priority
+            : (TargetPriority)OrdersOf(shipClass).priority;
+
+        public void SetStance(ShipClass shipClass, ShipStance stance)
+        {
+            if (_file == null || GetStance(shipClass) == stance) return;
+            OrdersOf(shipClass).stance = (int)stance;
+            Save();
+            RaiseChanged();
+        }
+
+        public void SetPriority(ShipClass shipClass, TargetPriority priority)
+        {
+            if (_file == null || GetPriority(shipClass) == priority) return;
+            OrdersOf(shipClass).priority = (int)priority;
+            Save();
+            RaiseChanged();
+        }
+
+        /// <summary>Same storage and defaults as the real Profile (SaveDataV2.shipOrders, ShipTactics.DefaultOrders).</summary>
+        private ShipOrdersEntry OrdersOf(ShipClass shipClass)
+        {
+            string id = StubCatalog.Get(shipClass).Id;
+            _file.save.shipOrders ??= new List<ShipOrdersEntry>();
+            foreach (ShipOrdersEntry e in _file.save.shipOrders)
+                if (e != null && e.classId == id) return e;
+            var (stance, priority) = ShipTactics.DefaultOrders(id);
+            var created = new ShipOrdersEntry(id, (int)stance, (int)priority);
+            _file.save.shipOrders.Add(created);
+            return created;
         }
 
         public IReadOnlyList<StatView> GetStats(ShipClass shipClass, BuyAmount amount)
@@ -375,7 +418,7 @@ namespace CtrlZed.UI.IdleShell
                 {
                     Id = perk.Id,
                     Name = perk.Name,
-                    Description = available ? perk.Description : $"Reach the {StubCatalog.GetSector(perk.SectorId).Name.ToLowerInvariant()} to unlock",
+                    Description = available ? perk.Description : "Clear the 1-5 boss to unlock",
                     Unlocked = _file.save.IsPerkUnlocked(perk.Id),
                     Available = available,
                     CostDrives = perk.CostDrives,
@@ -464,7 +507,7 @@ namespace CtrlZed.UI.IdleShell
             if (_run != null) return;
             _patrol = null;
             StageInfo stage = _campaign.GetStage(_file.selectedStageId);
-            _run = new StubRunSimulation(this, stage, StubCatalog.GetSector(stage.SectorId), StubCatalog.StageLabel(stage), GlobalIndex(stage), endless: false);
+            _run = new StubRunSimulation(this, stage, StubCatalog.StageLabel(stage), endless: false);
             RaiseChanged();
         }
 
@@ -473,7 +516,7 @@ namespace CtrlZed.UI.IdleShell
             if (_run != null || !IsEndlessUnlocked) return;
             _patrol = null;
             StageInfo last = _campaign.Stages[_campaign.Stages.Count - 1];
-            _run = new StubRunSimulation(this, last, StubCatalog.Sectors[StubCatalog.Sectors.Length - 1], "ENDLESS", GlobalIndex(last), endless: true);
+            _run = new StubRunSimulation(this, last, "ENDLESS", endless: true);
             RaiseChanged();
         }
 
@@ -549,7 +592,7 @@ namespace CtrlZed.UI.IdleShell
 
         private void StartPatrol(StageInfo stage, int resets)
         {
-            _patrol = new StubRunSimulation(this, stage, StubCatalog.GetSector(stage.SectorId), StubCatalog.StageLabel(stage), GlobalIndex(stage), endless: false, patrol: true);
+            _patrol = new StubRunSimulation(this, stage, StubCatalog.StageLabel(stage), endless: false, patrol: true);
             _patrol.View.PatrolResets = resets;
             _payoutTimer = 0f;
         }
@@ -566,6 +609,8 @@ namespace CtrlZed.UI.IdleShell
                 StageLabel = run.Endless ? $"ENDLESS · WAVE {view.Wave}" : $"STAGE {view.StageLabel}",
                 Coins = view.CoinsEarned,
                 Power = Power,
+                Seconds = view.Seconds,
+                ParSeconds = view.ParSeconds,
             };
 
             _suppressChanged = true;
@@ -582,7 +627,14 @@ namespace CtrlZed.UI.IdleShell
                 ClearResult clear = _campaign.ApplyClear(run.Stage.Id);
                 result.FirstClear = clear.IsFirstClear;
                 result.Drives = clear.DrivesAwarded;
-                if (clear.UnlockedSectorId != null) result.UnlockedSectorName = StubCatalog.GetSector(clear.UnlockedSectorId).Name;
+                result.UnlockedEndless = clear.UnlockedEndless;
+                // Speed-run record: the fastest win, in game time.
+                result.PreviousBestSeconds = BestSeconds(run.Stage.Id);
+                if (result.PreviousBestSeconds is not double best || view.Seconds < best)
+                {
+                    SetBestSeconds(run.Stage.Id, view.Seconds);
+                    result.NewBestTime = true;
+                }
                 _wallet.AddDrives(clear.DrivesAwarded);
                 _file.save.completedFirstRun = true;
                 // A new furthest clear becomes the patrol stage ("cleared 1-2 → now patrolling 1-2").
@@ -655,7 +707,36 @@ namespace CtrlZed.UI.IdleShell
                 IsPatrol = _file.patrolStageId == stage.Id,
                 RecommendedPower = stage.RecommendedPower,
                 FirstClearDrives = _campaign.IsStageCleared(stage.Id) ? 0 : stage.FirstClearDrives,
+                ParSeconds = ParSeconds(stage.Id),
+                BestSeconds = BestSeconds(stage.Id),
             };
+        }
+
+        private readonly Dictionary<string, double> _parCache = new Dictionary<string, double>();
+
+        internal double ParSeconds(string stageId)
+        {
+            if (_parCache.TryGetValue(stageId, out double par)) return par;
+            int n = CampaignCatalog.StageNumber(stageId);
+            par = n > 0 ? StagePlanner.Build(n).ParSeconds : 0;
+            _parCache[stageId] = par;
+            return par;
+        }
+
+        private double? BestSeconds(string stageId)
+        {
+            if (_file?.save.stageBestTimes == null) return null;
+            foreach (StageTimeEntry e in _file.save.stageBestTimes)
+                if (e != null && e.stageId == stageId) return e.bestSeconds;
+            return null;
+        }
+
+        private void SetBestSeconds(string stageId, double seconds)
+        {
+            _file.save.stageBestTimes ??= new List<StageTimeEntry>();
+            foreach (StageTimeEntry e in _file.save.stageBestTimes)
+                if (e != null && e.stageId == stageId) { e.bestSeconds = seconds; return; }
+            _file.save.stageBestTimes.Add(new StageTimeEntry(stageId, seconds));
         }
 
         private int GlobalIndex(StageInfo stage)
@@ -785,14 +866,17 @@ namespace CtrlZed.UI.IdleShell
             s.coins = 18450;
             s.drives = 12;
             s.UnlockClass("hacker");
-            s.clearedStageIds.AddRange(new[] { "intel-1", "intel-2", "intel-3" });
+            s.clearedStageIds.AddRange(new[] { "1-1", "1-2", "1-3" });
+            s.stageBestTimes.Add(new StageTimeEntry("1-1", 452));
+            s.stageBestTimes.Add(new StageTimeEntry("1-2", 531));
+            s.stageBestTimes.Add(new StageTimeEntry("1-3", 608));
             s.osHealthLevel = 6;
             s.osRegenLevel = 3;
             s.UnlockPerk("spyware_bane");
             SetLevels(s, "defender", 9, 11, 8, 5);
             SetLevels(s, "enforcer", 8, 7, 6, 4);
             SetLevels(s, "hacker", 14, 6, 5, 6);
-            file.selectedStageId = "intel-4";
+            file.selectedStageId = "1-4";
             return file;
         }
 

@@ -1,30 +1,36 @@
 using System.Collections.Generic;
+using CtrlZed.Logic.Combat;
 using UnityEngine.UIElements;
 
 namespace CtrlZed.UI.IdleShell
 {
-    /// <summary>SQUAD tab: one card per class (unlock with Drives, pick the leader) and the leader movement mode.</summary>
+    /// <summary>SQUAD tab: one card per class (unlock with Drives, pick the leader) and per-ship squad orders (stance + target priority).</summary>
     internal sealed class SquadTabPresenter
     {
         private readonly ShellContext _ctx;
         private readonly VisualElement _grid;
         private readonly Label _count;
-        private readonly Button[] _modes;
+        private readonly VisualElement _orders;
 
         public SquadTabPresenter(VisualElement page, ShellContext ctx)
         {
             _ctx = ctx;
             _grid = Ui.Q<VisualElement>(page, "squadGrid");
             _count = Ui.Q<Label>(page, "squadCount");
-            _modes = new[]
+            _orders = Ui.Q<VisualElement>(page, "ordersList");
+            Button reset = Ui.Q<Button>(page, "ordersReset");
+            reset.clicked += () =>
             {
-                Ui.Q<Button>(page, "leaderHold"),
-                Ui.Q<Button>(page, "leaderCircle"),
-                Ui.Q<Button>(page, "leaderChase"),
+                foreach (ClassView c in _ctx.Model.GetClasses())
+                {
+                    var (stance, priority) = ShipTactics.DefaultOrders(StubCatalog.Get(c.Class).Id);
+                    _ctx.Model.SetStance(c.Class, stance);
+                    _ctx.Model.SetPriority(c.Class, priority);
+                }
+                _ctx.Toast("Squad orders reset to class defaults", good: true);
             };
-            _modes[0].clicked += () => SetMode(LeaderMode.HoldCenter);
-            _modes[1].clicked += () => SetMode(LeaderMode.CircleOs);
-            _modes[2].clicked += () => SetMode(LeaderMode.Chase);
+            _ctx.AttachTooltip(reset, () => ("CLASS DEFAULTS", "Defender Passive/Chargers · Enforcer Neutral/Nearest",
+                "Analyst Neutral/Ranged · Hacker Aggressive/Ranged."));
         }
 
         public void Refresh()
@@ -44,8 +50,25 @@ namespace CtrlZed.UI.IdleShell
                 foreach (ClassView c in classes) _grid.Add(BuildCard(c));
             }
             _count.text = $"{unlocked} / 4";
-            for (int i = 0; i < _modes.Length; i++)
-                _modes[i].EnableInClassList("segmented__item--active", (int)_ctx.Model.LeaderMode == i);
+
+            var osig = new System.Text.StringBuilder();
+            foreach (ClassView c in classes) osig.Append(c.Unlocked ? 'u' : 'l').Append(OrdersUi.Sig(c));
+            if (!Equals(_orders.userData, osig.ToString()))
+            {
+                _orders.userData = osig.ToString();
+                _orders.Clear();
+                foreach (ClassView c in classes)
+                {
+                    if (!c.Unlocked) continue;
+                    VisualElement row = Ui.El("orders-row");
+                    VisualElement who = Ui.El("orders-row__who");
+                    who.Add(Ui.Icon("ship--" + Fmt.ClassKey(c.Class), "orders-row__ship"));
+                    who.Add(Ui.Text(c.Name, "stat-row__name"));
+                    row.Add(who);
+                    row.Add(OrdersUi.Build(_ctx, c, compact: false));
+                    _orders.Add(row);
+                }
+            }
         }
 
         private VisualElement BuildCard(ClassView c)
@@ -97,12 +120,6 @@ namespace CtrlZed.UI.IdleShell
                 }, "btn", "btn--sm"));
             }
             return card;
-        }
-
-        private void SetMode(LeaderMode mode)
-        {
-            _ctx.Model.LeaderMode = mode;
-            UiTween.Punch(_modes[(int)mode], 0.08f);
         }
     }
 }

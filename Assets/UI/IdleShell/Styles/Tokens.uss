@@ -11,6 +11,7 @@
     --cyan: #2EE6F0;
     --magenta: #FF4FA3;
     --lime: #A6F04A;
+    --lime-dark: #3E9A12;   /* lime readable on light panels (best-under-par times) */
     --amber: #FFC23D;
     --violet: #8A5CFF;
     --red: #FF5A5F;

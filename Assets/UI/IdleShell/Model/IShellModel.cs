@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CtrlZed.Logic.Combat;
 using CtrlZed.Logic.Economy;
 
 namespace CtrlZed.UI.IdleShell
@@ -44,6 +45,9 @@ namespace CtrlZed.UI.IdleShell
         bool TryUnlockClass(ShipClass shipClass);
         void SetLeader(ShipClass shipClass);
         LeaderMode LeaderMode { get; set; }
+        /// <summary>Squad orders, per ship. Ships read them live, so they can change mid-run.</summary>
+        void SetStance(ShipClass shipClass, ShipStance stance);
+        void SetPriority(ShipClass shipClass, TargetPriority priority);
         IReadOnlyList<BestBuyView> GetBestBuys(int count);
 
         // ---- OS ----

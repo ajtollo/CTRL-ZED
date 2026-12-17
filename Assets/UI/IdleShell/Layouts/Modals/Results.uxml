@@ -16,6 +16,12 @@
                     <ui:Label name="resultsDrives" text="+0" class="display reward-tile__value" />
                     <ui:Label text="drives" class="muted" />
                 </ui:VisualElement>
+                <ui:VisualElement name="rewardTime" class="card reward-tile">
+                    <ui:VisualElement class="icon icon--trophy" />
+                    <ui:Label name="resultsTime" text="0:00" class="display reward-tile__value" />
+                    <ui:Label name="resultsTimeNote" text="par 0:00" class="muted" />
+                    <ui:Label name="resultsNewBest" text="NEW BEST" class="pill pill--lime results-newbest" />
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="well goal-block">
                 <ui:VisualElement class="row">

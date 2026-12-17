@@ -3,7 +3,7 @@ using UnityEngine.UIElements;
 
 namespace CtrlZed.UI.IdleShell
 {
-    /// <summary>Side panel during a run: live squad HP and skill states, earnings, power vs recommended.</summary>
+    /// <summary>Side panel during a run: live squad HP, skill states and orders (changeable mid-run), earnings, power vs recommended.</summary>
     internal sealed class RunPanelPresenter
     {
         private sealed class Row
@@ -12,7 +12,11 @@ namespace CtrlZed.UI.IdleShell
             public VisualElement HpBar;
             public Label[] Skills;
             public bool[] WasReady;
+            public VisualElement Orders;
+            public string OrdersSig;
         }
+
+        private readonly ShellContext _ctx;
 
         private readonly VisualElement _live;
         private readonly Label _coins;
@@ -22,8 +26,9 @@ namespace CtrlZed.UI.IdleShell
         private readonly VisualElement _powerBar;
         private readonly Dictionary<ShipClass, Row> _rows = new Dictionary<ShipClass, Row>();
 
-        public RunPanelPresenter(VisualElement page)
+        public RunPanelPresenter(VisualElement page, ShellContext ctx)
         {
+            _ctx = ctx;
             _live = Ui.Q<VisualElement>(page, "liveSquad");
             _coins = Ui.Q<Label>(page, "runCoins");
             _drives = Ui.Q<Label>(page, "runDrives");
@@ -59,6 +64,8 @@ namespace CtrlZed.UI.IdleShell
                     skills.Add(row.Skills[s]);
                 }
                 body.Add(skills);
+                row.Orders = Ui.El("live-ship__orders");
+                body.Add(row.Orders);
                 row.Root.Add(body);
                 _live.Add(row.Root);
                 _rows[ship.Class] = row;
@@ -84,6 +91,16 @@ namespace CtrlZed.UI.IdleShell
 
         public void Update(RunView run, List<RunFx> fx)
         {
+            // Orders: rebuild a ship's controls only when its stance or priority changed.
+            foreach (ClassView c in _ctx.Model.GetClasses())
+            {
+                if (!_rows.TryGetValue(c.Class, out Row r)) continue;
+                string sig = OrdersUi.Sig(c);
+                if (r.OrdersSig == sig) continue;
+                r.OrdersSig = sig;
+                r.Orders.Clear();
+                r.Orders.Add(OrdersUi.Build(_ctx, c, compact: true));
+            }
             foreach (RunShipView ship in run.Ships)
             {
                 if (!_rows.TryGetValue(ship.Class, out Row row)) continue;

@@ -30,6 +30,10 @@ namespace CtrlZed.UI.IdleShell
             public float Y;
             public float StealthTimer;
             public float ImmunityTimer;     // after a hit the ship ignores damage (real battle: PlayerCombat)
+            public ShipStance Stance;       // squad orders, re-read from the model while fighting
+            public TargetPriority Priority;
+            public Enemy Target;
+            public float RetargetTimer;
         }
 
         private sealed class Enemy
@@ -50,6 +54,7 @@ namespace CtrlZed.UI.IdleShell
             public float FireTimer;
             public float ShotSpeed;
             public bool Holding;            // ranged: stopped at range (hysteresis)
+            public long Coins;              // paid on kill (StagePlan.CoinsForKill)
         }
 
         private sealed class Shot
@@ -71,8 +76,6 @@ namespace CtrlZed.UI.IdleShell
         private const float SpawnRadius = 1.2f;
         private const float CoreRadius = 0.14f;
         private const float ShipRange = 0.75f;
-        private const float BreachInterval = 14f;
-
         // Squad damage, matching the real battle (Phase 1): EnemyFollow / CharacterBattleState / PlayerCombat.
         public const float EnemyBaseAtk = 12f;          // per hit before Defense; scaled by wave and Power/rec
         public const float BossBaseAtk = 36f;
@@ -86,19 +89,23 @@ namespace CtrlZed.UI.IdleShell
         private const float ShotLifetime = 4f;
         private const float ShotShipRadius = 0.6f / WorldPerArena;
         private const float ShotCoreRadius = 1.3f / WorldPerArena;
-        // A share of non-boss spawns use the sector's second enemy type, so waves mix roles.
-        private const float MixedSpawnChance = 0.25f;
+        // Enemy HP before the wave ramp. Tuned so a squad at recommended Power clears close to the
+        // stage plan's par (StagePlanner.KillsPerSecondAtPar). Ship damage scales with Power / recommended.
+        public const float EnemyBaseHp = 600f;
 
-        private static EnemyRole RoleFor(string enemyClass) =>
-            enemyClass == "spyware" ? EnemyRole.Shooter : enemyClass == "ransomware" ? EnemyRole.Siege : EnemyRole.Charger;
-
-        private static string SecondaryClass(string main) => main switch
+        // Stub tuning: enemy shots hit the OS core for this share of their ship-hit damage. With full damage,
+        // stages with several siege/shooter enemies (1-7+) drained the core faster than any squad could win.
+        public const float CoreShotFactor = 0.1f;
+        private static float FamilyHp(EnemyFamily f) => f switch
         {
-            "spyware" => "malware",
-            "malware" => "spyware",
-            "ransomware" => "botnet",
-            _ => "ransomware",
+            EnemyFamily.Botnet => 0.7f,      // swarm
+            EnemyFamily.Malware => 1.3f,     // bruiser
+            EnemyFamily.Spyware => 0.9f,
+            _ => 1.1f,                       // ransomware
         };
+
+        private static EnemyRole RoleFor(EnemyFamily f) =>
+            f == EnemyFamily.Spyware ? EnemyRole.Shooter : f == EnemyFamily.Ransomware ? EnemyRole.Siege : EnemyRole.Charger;
 
         public readonly RunView View = new RunView();
         public readonly StageInfo Stage;
@@ -111,14 +118,14 @@ namespace CtrlZed.UI.IdleShell
         private readonly List<Enemy> _enemies = new List<Enemy>();
         private readonly List<Shot> _shots = new List<Shot>();
         private readonly float _strength;       // power / recommended, clamped
-        private readonly string _enemyClass;
-        private readonly long _coinsPerKill;
-        private readonly bool _bossStage;
+        private readonly StagePlan _plan;       // the real stage plan: waves, kill quotas, mix, par, coins
         private readonly float _osRegen;
-        private readonly float _bossDamageMult;
-        private readonly float _breachInterval;
+        private readonly HashSet<string> _banes = new HashSet<string>();   // enemy classes with a +25% damage perk
+        private readonly float _breachSlow;
         private readonly float _coinMult;
-
+        private readonly BreachTimer _breach = new BreachTimer();
+        private WavePlan _wave;                 // current campaign wave (null in Endless)
+        private int _maxAlive;
         private int _killsThisWave;
         private int _killsNeeded;
         private float _spawnTimer;
@@ -131,32 +138,29 @@ namespace CtrlZed.UI.IdleShell
         private static int _nextShotId;
         private readonly EndlessScalingConfig _endlessConfig = new EndlessScalingConfig();
 
-        public StubRunSimulation(StubShellModel model, StageInfo stage, StubCatalog.SectorDef sector, string label, int globalIndex, bool endless, bool patrol = false)
+        public StubRunSimulation(StubShellModel model, StageInfo stage, string label, bool endless, bool patrol = false)
         {
             _model = model;
             Stage = stage;
             Endless = endless;
             Patrol = patrol && !endless;
-            _bossStage = stage.IsBoss && !endless;
-            _enemyClass = sector.EnemyClass;
-
+            int stageNumber = CampaignCatalog.StageNumber(stage.Id);
+            _plan = StagePlanner.Build(stageNumber > 0 ? stageNumber : CampaignCatalog.StageCount);
             long power = model.Power;
             long rec = stage.RecommendedPower;
             _strength = Mathf.Clamp(power / (float)Mathf.Max(1, rec), 0.25f, 4f);
-            _coinsPerKill = 6 + 4 * globalIndex;
             _coinMult = model.HasPerk("coin_magnet") ? 1.15f : 1f;
-            bool bane = model.HasPerk(sector.EnemyClass + "_bane");
-            _bossDamageMult = bane ? 1.25f : 1f;
-            _breachInterval = BreachInterval * (model.HasPerk("slow_breach") ? 1.2f : 1f);
-
+            foreach (EnemyFamily f in new[] { EnemyFamily.Botnet, EnemyFamily.Malware, EnemyFamily.Spyware, EnemyFamily.Ransomware })
+                if (model.HasPerk(StubCatalog.EnemyClassOf(f) + "_bane")) _banes.Add(StubCatalog.EnemyClassOf(f));
+            _breachSlow = model.HasPerk("slow_breach") ? 1.2f : 1f;
             View.StageLabel = label;
-            View.SectorName = sector.Name;
+            View.SectorName = StubCatalog.GetSector(stage.SectorId).Name;
             View.Wave = 1;
-            View.WaveCount = endless ? 0 : (_bossStage ? 4 : 5);
+            View.WaveCount = endless ? 0 : _plan.Waves.Count;
+            View.ParSeconds = endless || Patrol ? 0f : (float)_plan.ParSeconds;
             View.OsMaxHp = model.OsMaxHp;
             View.OsHp = View.OsMaxHp;
             View.Speed = 1;
-            View.BreachSeconds = _breachInterval;
             View.Power = power;
             View.RecommendedPower = rec;
             _osHp = View.OsMaxHp;
@@ -178,12 +182,14 @@ namespace CtrlZed.UI.IdleShell
                     },
                     MaxHp = (float)stats.Health,
                     Hp = (float)stats.Health,
-                    Damage = 34f * _strength * (float)(stats.Attack / 12.0) * _bossDamageMult,
+                    Damage = 34f * _strength * (float)(stats.Attack / 12.0),
                     FireInterval = 0.9f / (float)stats.FireRate,
                     Defense = (float)stats.Defense,
                     SkillTimers = new float[def.Skills.Length],
                     SkillCooldowns = new float[def.Skills.Length],
                     Angle = slot * Mathf.PI * 0.5f,
+                    Stance = model.GetStance(def.Class),
+                    Priority = model.GetPriority(def.Class),
                 };
                 ship.X = ship.View.X = Mathf.Cos(ship.Angle) * 0.45f;
                 ship.Y = ship.View.Y = Mathf.Sin(ship.Angle) * 0.45f;
@@ -218,17 +224,16 @@ namespace CtrlZed.UI.IdleShell
         private RunEndReason? Step(float dt, List<RunFx> fx)
         {
             _time += dt;
+            View.Seconds = _time;
 
-            // OS regen and breach timer.
+            // OS regen and the wave's breach timer (real rule: BreachTimer, configured per wave).
             _osHp = Mathf.Min(View.OsMaxHp, _osHp + _osRegen * dt);
-            if (!Patrol) View.BreachSeconds -= dt;
-            if (View.BreachSeconds <= 0f)
+            if (!Patrol)
             {
-                View.BreachSeconds = _breachInterval;
-                float breach = View.OsMaxHp * 0.07f / Mathf.Sqrt(_strength);
-                HitCore(breach, fx);
+                double breach = _breach.Tick(dt, () => Random.value);
+                if (breach > 0) { CoreFromBreach += (float)breach; HitCore((float)breach, fx); }
+                View.BreachSeconds = (float)_breach.Remaining;
             }
-
             SpawnEnemies(dt);
             MoveShips(dt);
             MoveEnemies(dt, fx);
@@ -242,11 +247,12 @@ namespace CtrlZed.UI.IdleShell
             // Losing every ship does not end the run (real battle: GameplayManager); only the OS falling does.
 
             // Wave progress.
-            View.WaveProgress01 = _bossStage && IsBossWave
-                ? (_bossSpawned && _enemies.Count == 0 ? 1f : BossProgress())
-                : Mathf.Clamp01(_killsThisWave / (float)_killsNeeded);
+            // Waves end on a kill quota; a boss wave also needs the boss dead.
+            bool bossAlive = BossAlive;
+            View.WaveProgress01 = Mathf.Clamp01(_killsThisWave / (float)_killsNeeded);
+            if (IsBossWave && bossAlive) View.WaveProgress01 = Mathf.Min(View.WaveProgress01, 0.99f);
 
-            bool waveDone = IsBossWave ? _bossSpawned && _enemies.Count == 0 : _killsThisWave >= _killsNeeded;
+            bool waveDone = _killsThisWave >= _killsNeeded && !(IsBossWave && (!_bossSpawned || bossAlive));
             if (waveDone)
             {
                 if (Patrol && View.Wave >= View.WaveCount)
@@ -258,7 +264,7 @@ namespace CtrlZed.UI.IdleShell
                 }
                 else if (!Endless && View.Wave >= View.WaveCount)
                 {
-                    if (_enemies.Count == 0) return RunEndReason.Victory;
+                    return RunEndReason.Victory;
                 }
                 else
                 {
@@ -269,13 +275,16 @@ namespace CtrlZed.UI.IdleShell
             return null;
         }
 
-        private bool IsBossWave => _bossStage ? View.Wave == View.WaveCount : (Endless && EndlessScaling.IsBossWave(View.Wave));
+        private bool IsBossWave => Endless ? EndlessScaling.IsBossWave(View.Wave) : _wave != null && _wave.IsBossWave;
 
-        private float BossProgress()
+        private bool BossAlive
         {
-            foreach (Enemy e in _enemies)
-                if (e.View.IsBoss) return 1f - e.Hp / e.MaxHp;
-            return _bossSpawned ? 1f : 0f;
+            get
+            {
+                foreach (Enemy e in _enemies)
+                    if (e.View.IsBoss) return true;
+                return false;
+            }
         }
 
         private void BeginWave()
@@ -287,26 +296,31 @@ namespace CtrlZed.UI.IdleShell
                 EndlessWaveParams p = EndlessScaling.GetWave(View.Wave, _endlessConfig);
                 _killsNeeded = Mathf.Max(4, p.RequiredKills / 2);
                 _spawnInterval = Mathf.Max(0.35f, p.SpawnInterval * 0.7f);
+                _maxAlive = 6 + View.Wave / 3;
+                _breach.Configure(20 * _breachSlow, View.OsMaxHp * 0.03, View.OsMaxHp * 0.04);
             }
             else
             {
-                _killsNeeded = 6 + View.Wave * 2;
-                _spawnInterval = Mathf.Max(0.45f, 1.3f - View.Wave * 0.12f);
+                _wave = _plan.Waves[Mathf.Clamp(View.Wave - 1, 0, _plan.Waves.Count - 1)];
+                _killsNeeded = _wave.KillQuota;
+                _maxAlive = _wave.MaxAlive;
+                _spawnInterval = (float)_wave.SpawnInterval;
+                _breach.Configure(_wave.BreachInterval * _breachSlow, View.OsMaxHp * _wave.BreachMinFraction, View.OsMaxHp * _wave.BreachMaxFraction);
             }
+            View.BreachSeconds = (float)_breach.Remaining;
             _spawnTimer = 0.5f;
         }
 
         private void SpawnEnemies(float dt)
         {
-            if (IsBossWave)
+            if (IsBossWave && !_bossSpawned)
             {
-                if (_bossSpawned) return;
                 _bossSpawned = true;
                 Spawn(boss: true);
-                return;
             }
+            // The field refills fast up to the wave's cap until the quota is covered.
             int pending = _killsNeeded - _killsThisWave - _enemies.Count;
-            if (pending <= 0) return;
+            if (pending <= 0 || _enemies.Count >= _maxAlive) return;
             _spawnTimer -= dt;
             if (_spawnTimer > 0f) return;
             _spawnTimer = _spawnInterval;
@@ -317,9 +331,12 @@ namespace CtrlZed.UI.IdleShell
         {
             float angle = Random.Range(0f, Mathf.PI * 2f);
             float waveScale = Endless ? 1f + View.Wave * 0.08f : 1f + View.Wave * 0.05f;
-            float hp = (boss ? 1200f : 100f) * waveScale;
-            string cls = boss ? "boss" : (Random.value < MixedSpawnChance ? SecondaryClass(_enemyClass) : _enemyClass);
-            EnemyRole role = boss ? EnemyRole.Charger : RoleFor(cls);
+            WavePlan wave = _wave ?? _plan.Waves[0];
+            EnemyFamily family = boss ? wave.BossFamily : wave.PickFamily(Random.value);
+            float hp = (boss ? 12f * EnemyBaseHp : EnemyBaseHp * FamilyHp(family)) * waveScale;
+            string cls = boss ? "boss" : StubCatalog.EnemyClassOf(family);
+            // Bosses always charge in the stub, so a passive squad can still finish the stage.
+            EnemyRole role = boss ? EnemyRole.Charger : RoleFor(family);
             var enemy = new Enemy
             {
                 View = new RunEnemyView
@@ -334,9 +351,10 @@ namespace CtrlZed.UI.IdleShell
                 Hp = hp,
                 MaxHp = hp,
                 Speed = (boss ? 0.05f : Random.Range(0.08f, 0.13f)) * (Endless ? 1f + View.Wave * 0.01f : 1f),
-                Attack = boss ? 0.08f : 0.06f,
+                Attack = boss ? 0.05f : 0.02f,      // long runs: leaks cost less each
                 Atk = (boss ? BossBaseAtk : EnemyBaseAtk) * waveScale / _strength,
                 Role = role,
+                Coins = (long)Mathf.Round(_plan.CoinsForKill(family, boss) * _coinMult * (Endless ? 1f + View.Wave * 0.05f : 1f)),
             };
             if (role == EnemyRole.Shooter) SetRanged(enemy, range: 6f, interval: 1.8f, shotSpeed: 8f);
             else if (role == EnemyRole.Siege) SetRanged(enemy, range: 7.5f, interval: 2.5f, shotSpeed: 6f);
@@ -352,39 +370,68 @@ namespace CtrlZed.UI.IdleShell
             e.FireTimer = Random.Range(0.3f, interval);   // stagger first shots
         }
 
+        /// <summary>
+        /// Ships follow their squad orders (real rules: ShipTactics). The stance sets the guard ring, how far
+        /// from the core they engage and how close they fight; the priority picks the target, with enemies
+        /// about to reach the core always first. Orders are re-read while fighting, so changes apply mid-run.
+        /// </summary>
         private void MoveShips(float dt)
         {
-            LeaderMode mode = _model.LeaderMode;
-            ShipClass leader = _model.Leader;
-            Enemy nearestToCore = NearestEnemy(0, 0, 10f);
-            for (int i = 0; i < _ships.Count; i++)
+            foreach (Ship s in _ships)
             {
-                Ship s = _ships[i];
-                float targetX, targetY;
-                switch (mode)
-                {
-                    case LeaderMode.HoldCenter:
-                        targetX = Mathf.Cos(s.Angle) * 0.3f;
-                        targetY = Mathf.Sin(s.Angle) * 0.3f;
-                        break;
-                    case LeaderMode.Chase when nearestToCore != null:
-                        float offset = s.View.Class == leader ? 0f : 0.15f;
-                        targetX = nearestToCore.View.X * 0.7f + Mathf.Cos(s.Angle) * offset;
-                        targetY = nearestToCore.View.Y * 0.7f + Mathf.Sin(s.Angle) * offset;
-                        break;
-                    default:
-                        float a = s.Angle + _time * 0.35f;
-                        targetX = Mathf.Cos(a) * 0.45f;
-                        targetY = Mathf.Sin(a) * 0.45f;
-                        break;
-                }
-                s.X = Mathf.MoveTowards(s.X, targetX, dt * 0.8f);
-                s.Y = Mathf.MoveTowards(s.Y, targetY, dt * 0.8f);
-                s.View.X = s.X;
-                s.View.Y = s.Y;
                 if (s.StealthTimer > 0) s.StealthTimer -= dt;
                 if (s.ImmunityTimer > 0) s.ImmunityTimer -= dt;
+                if (s.View.Down) continue;
+
+                s.RetargetTimer -= dt;
+                if (s.RetargetTimer <= 0f || (s.Target != null && !_enemies.Contains(s.Target)))
+                {
+                    s.RetargetTimer = RetargetInterval;
+                    s.Stance = _model.GetStance(s.View.Class);
+                    s.Priority = _model.GetPriority(s.View.Class);
+                    s.Target = PickTarget(s);
+                }
+
+                StanceSettings st = ShipTactics.Settings(s.Stance);
+                float guard = (float)st.GuardRadius / WorldPerArena;
+                float engage = (float)st.EngageRadius / WorldPerArena;
+                float keep = Mathf.Min((float)st.KeepDistance / WorldPerArena, ShipRange * 0.85f);
+
+                Vector2 desired;
+                if (s.Target != null)
+                {
+                    // Close to the stance's fighting distance, without leaving its engage radius.
+                    Vector2 target = new Vector2(s.Target.View.X, s.Target.View.Y);
+                    Vector2 away = new Vector2(s.X, s.Y) - target;
+                    desired = target + (away.sqrMagnitude > 0.0001f ? away.normalized : Vector2.right) * keep;
+                    if (desired.magnitude > engage) desired = desired.normalized * engage;
+                }
+                else
+                {
+                    // Idle: hold a slot on the stance's guard ring, drifting slowly round the core.
+                    float a = s.Angle + _time * 0.2f;
+                    desired = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * guard;
+                }
+                s.X = Mathf.MoveTowards(s.X, desired.x, dt * 0.8f);
+                s.Y = Mathf.MoveTowards(s.Y, desired.y, dt * 0.8f);
+                s.View.X = s.X;
+                s.View.Y = s.Y;
             }
+        }
+
+        private readonly List<TargetCandidate> _candidates = new List<TargetCandidate>();
+
+        private Enemy PickTarget(Ship s)
+        {
+            _candidates.Clear();
+            foreach (Enemy e in _enemies)
+            {
+                float toShip = Mathf.Sqrt(Dist2(e.View.X, e.View.Y, s.X, s.Y)) * WorldPerArena;
+                float toCore = Mathf.Sqrt(e.View.X * e.View.X + e.View.Y * e.View.Y) * WorldPerArena;
+                _candidates.Add(new TargetCandidate(toShip, toCore, e.Role, e.Hp, e.View.IsBoss));
+            }
+            int i = ShipTactics.PickTarget(_candidates, s.Priority, ShipTactics.Settings(s.Stance).EngageRadius);
+            return i >= 0 ? _enemies[i] : null;
         }
 
         private void MoveEnemies(float dt, List<RunFx> fx)
@@ -408,12 +455,12 @@ namespace CtrlZed.UI.IdleShell
                         if (e.ContactTimer <= 0f)
                         {
                             e.ContactTimer = 1f;
-                            HitCore(View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength), fx);
+                            { float hit = View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength); CoreFromBoss += hit; HitCore(hit, fx); }
                         }
                         continue;
                     }
                     // Leak: hits the core and is gone (not a kill).
-                    HitCore(View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength), fx);
+                    { float hit = View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength); CoreFromLeaks += hit; HitCore(hit, fx); }
                     RemoveEnemy(i);
                     continue;
                 }
@@ -529,7 +576,7 @@ namespace CtrlZed.UI.IdleShell
                 }
                 if (!gone && shot.View.X * shot.View.X + shot.View.Y * shot.View.Y <= ShotCoreRadius * ShotCoreRadius)
                 {
-                    HitCore(shot.Damage, fx);
+                    CoreFromShots += shot.Damage * CoreShotFactor; HitCore(shot.Damage * CoreShotFactor, fx);
                     gone = true;
                 }
                 if (gone)
@@ -563,7 +610,10 @@ namespace CtrlZed.UI.IdleShell
                 if (s.View.Down) continue;
                 s.FireTimer -= dt;
                 if (s.FireTimer > 0f) continue;
-                Enemy target = NearestEnemy(s.X, s.Y, ShipRange);
+                Enemy target = s.Target != null && _enemies.Contains(s.Target)
+                    && Dist2(s.Target.View.X, s.Target.View.Y, s.X, s.Y) <= ShipRange * ShipRange
+                    ? s.Target
+                    : NearestEnemy(s.X, s.Y, ShipRange);
                 if (target == null) continue;
                 s.FireTimer = s.FireInterval;
                 DamageEnemy(target, s.Damage, s, fx);
@@ -634,19 +684,23 @@ namespace CtrlZed.UI.IdleShell
 
         private void DamageEnemy(Enemy target, float damage, Ship from, List<RunFx> fx)
         {
+            if (_banes.Contains(target.View.EnemyClass)) damage *= 1.25f;
             target.Hp -= damage;
             target.View.Hp01 = Mathf.Clamp01(target.Hp / target.MaxHp);
             fx.Add(new RunFx { Type = RunFx.Kind.ShipShot, Ship = from.View.Class, X = target.View.X, Y = target.View.Y, Amount = Mathf.RoundToInt(damage) });
             if (target.Hp > 0f) return;
 
             int index = _enemies.IndexOf(target);
-            long coins = (long)Mathf.Round(_coinsPerKill * (target.View.IsBoss ? 20 : 1) * _coinMult);
+            long coins = target.Coins;
             View.CoinsEarned += coins;
             View.Kills++;
             _killsThisWave++;
             fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = target.View.X, Y = target.View.Y, Amount = coins });
             if (index >= 0) RemoveEnemy(index);
         }
+
+        // Core damage by source, for balancing (read by tests and tuning scripts).
+        internal float CoreFromLeaks, CoreFromShots, CoreFromBreach, CoreFromBoss;
 
         private void HitCore(float damage, List<RunFx> fx)
         {

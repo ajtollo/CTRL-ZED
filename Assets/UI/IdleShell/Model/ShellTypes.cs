@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CtrlZed.Logic.Combat;
 using CtrlZed.Logic.Economy;
 
 namespace CtrlZed.UI.IdleShell
@@ -36,6 +37,8 @@ namespace CtrlZed.UI.IdleShell
         public int UnlockCostDrives;
         public bool CanAffordUnlock;
         public string[] SkillNames;
+        public ShipStance Stance;            // squad order: how far the ship goes to fight
+        public TargetPriority Priority;      // squad order: what it shoots first
     }
 
     public sealed class StatView
@@ -98,6 +101,8 @@ namespace CtrlZed.UI.IdleShell
         public bool IsPatrol;       // the stage the squad patrols in the hub
         public long RecommendedPower;
         public int FirstClearDrives;
+        public double ParSeconds;           // expected clear time at recommended Power
+        public double? BestSeconds;         // fastest win, null if never won
     }
 
     public sealed class SectorView
@@ -166,6 +171,8 @@ namespace CtrlZed.UI.IdleShell
         public int Kills;
         public long Power;
         public long RecommendedPower;
+        public float Seconds;       // game time since the run started (not affected by the 1×/2×/3× speed)
+        public float ParSeconds;    // 0 for Endless and patrol
         public int PatrolLoop;      // hub patrol only: how many times the stage has looped
         public int PatrolResets;    // hub patrol only: how many times the patrol was overrun and restarted
         public List<RunShipView> Ships = new List<RunShipView>();
@@ -198,6 +205,11 @@ namespace CtrlZed.UI.IdleShell
         public long Power;
         public long NextRecommendedPower;  // the goal for the "next" bar
         public string NextStageLabel;
+        public double Seconds;              // clear time (game time)
+        public double ParSeconds;
+        public double? PreviousBestSeconds;
+        public bool NewBestTime;
+        public bool UnlockedEndless;
         public string NewPatrolStageLabel;  // set when this clear moved the hub patrol forward
     }
 

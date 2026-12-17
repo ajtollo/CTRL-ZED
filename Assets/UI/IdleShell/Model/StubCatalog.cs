@@ -67,22 +67,22 @@ namespace CtrlZed.UI.IdleShell
                 atk: 1.4, hp: 0.7, def: 0.7, rate: 1.1),
         };
 
+        // One campaign of 10 stages (1-1 … 1-10). The real catalog (CampaignCatalog) splits it in two halves
+        // only because a sector must end on a boss; the UI shows it as one campaign.
         public static readonly SectorDef[] Sectors =
         {
-            new SectorDef { Id = "intel", Name = "INTEL SECTOR", EnemyName = "SPYWARE", EnemyClass = "spyware" },
-            new SectorDef { Id = "food", Name = "FOOD SECTOR", EnemyName = "MALWARE", EnemyClass = "malware" },
-            new SectorDef { Id = "tech", Name = "TECH SECTOR", EnemyName = "RANSOMWARE", EnemyClass = "ransomware" },
-            new SectorDef { Id = "energy", Name = "ENERGY SECTOR", EnemyName = "BOTNET", EnemyClass = "botnet" },
+            new SectorDef { Id = CampaignCatalog.FirstHalfId, Name = "INTEL SECTOR", EnemyName = "BOTNET", EnemyClass = "botnet" },
+            new SectorDef { Id = CampaignCatalog.SecondHalfId, Name = "INTEL SECTOR", EnemyName = "SPYWARE", EnemyClass = "spyware" },
         };
 
         public static readonly PerkDef[] Perks =
         {
-            new PerkDef { Id = "spyware_bane", Name = "SPYWARE BANE", Description = "+25% damage against Spyware", SectorId = "intel", CostDrives = 3 },
-            new PerkDef { Id = "slow_breach", Name = "SLOW BREACH", Description = "Breach timer runs 20% slower", SectorId = "intel", CostDrives = 3 },
-            new PerkDef { Id = "coin_magnet", Name = "COIN MAGNET", Description = "+15% coins from every kill", SectorId = "food", CostDrives = 5 },
-            new PerkDef { Id = "malware_bane", Name = "MALWARE BANE", Description = "+25% damage against Malware", SectorId = "food", CostDrives = 4 },
-            new PerkDef { Id = "ransomware_bane", Name = "RANSOMWARE BANE", Description = "+25% damage against Ransomware", SectorId = "tech", CostDrives = 5 },
-            new PerkDef { Id = "botnet_bane", Name = "BOTNET BANE", Description = "+25% damage against Botnets", SectorId = "energy", CostDrives = 6 },
+            new PerkDef { Id = "spyware_bane", Name = "SPYWARE BANE", Description = "+25% damage against Spyware", SectorId = CampaignCatalog.FirstHalfId, CostDrives = 3 },
+            new PerkDef { Id = "slow_breach", Name = "SLOW BREACH", Description = "Breach timer runs 20% slower", SectorId = CampaignCatalog.FirstHalfId, CostDrives = 3 },
+            new PerkDef { Id = "coin_magnet", Name = "COIN MAGNET", Description = "+15% coins from every kill", SectorId = CampaignCatalog.FirstHalfId, CostDrives = 5 },
+            new PerkDef { Id = "malware_bane", Name = "MALWARE BANE", Description = "+25% damage against Malware", SectorId = CampaignCatalog.SecondHalfId, CostDrives = 4 },
+            new PerkDef { Id = "ransomware_bane", Name = "RANSOMWARE BANE", Description = "+25% damage against Ransomware", SectorId = CampaignCatalog.SecondHalfId, CostDrives = 5 },
+            new PerkDef { Id = "botnet_bane", Name = "BOTNET BANE", Description = "+25% damage against Botnets", SectorId = CampaignCatalog.SecondHalfId, CostDrives = 6 },
         };
 
         public static ClassDef Get(ShipClass shipClass) => Classes[(int)shipClass];
@@ -101,35 +101,14 @@ namespace CtrlZed.UI.IdleShell
             return Sectors[0];
         }
 
-        public static List<SectorInfo> BuildCampaign()
-        {
-            var sectors = new List<SectorInfo>();
-            int global = 0;
-            for (int s = 0; s < Sectors.Length; s++)
-            {
-                var stages = new List<StageInfo>();
-                for (int i = 0; i < StagesPerSector; i++)
-                {
-                    bool boss = i == StagesPerSector - 1;
-                    double rec = 450 * System.Math.Pow(1.45, global) * (boss ? 1.25 : 1.0);
-                    long recRounded = (long)System.Math.Round(rec / 10.0) * 10;
-                    stages.Add(new StageInfo(StageId(s, i), Sectors[s].Id, i, boss, recRounded, boss ? 3 : 1));
-                    global++;
-                }
-                sectors.Add(new SectorInfo(Sectors[s].Id, stages));
-            }
-            return sectors;
-        }
+        /// <summary>The real 10-stage campaign (stage ids "1-1" … "1-10").</summary>
+        public static List<SectorInfo> BuildCampaign() => CampaignCatalog.Build();
 
-        public static string StageId(int sector, int index) => $"{Sectors[sector].Id}-{index + 1}";
+        /// <summary>Stage ids are already the display label ("1-4").</summary>
+        public static string StageLabel(StageInfo stage) => stage.Id;
 
-        public static string StageLabel(StageInfo stage)
-        {
-            int sector = 0;
-            for (int s = 0; s < Sectors.Length; s++)
-                if (Sectors[s].Id == stage.SectorId) sector = s;
-            return $"{sector + 1}-{stage.IndexInSector + 1}";
-        }
+        /// <summary>USS enemy class for an enemy family ("botnet", "spyware", …).</summary>
+        public static string EnemyClassOf(EnemyFamily family) => family.ToString().ToLowerInvariant();
 
         private static ClassDef Make(ShipClass cls, string id, string name, string role, int unlock,
             string[] skills, string[] rules, double atk, double hp, double def, double rate)

@@ -1834,3 +1834,123 @@
     -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
     -unity-font-style: normal;
 }
+
+/* ---------- squad orders (stance + target priority) ---------- */
+
+.orders {
+    flex-direction: row;
+    align-items: center;
+}
+
+.orders__priority {
+    margin-left: 8px;
+    width: 118px;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.orders-well {
+    margin-top: 10px;
+}
+
+.orders-row .stat-row__name {
+    font-size: 15px;
+}
+
+.orders--compact {
+    margin-top: 4px;
+}
+
+.orders--compact .segmented {
+    padding: 2px;
+    border-radius: 9px;
+}
+
+.orders--compact .segmented__item {
+    padding: 2px 6px 2px 6px;
+    font-size: 11px;
+    border-radius: 7px;
+}
+
+.orders--compact .orders__priority {
+    min-width: 92px;
+    margin-left: 6px;
+    padding: 2px 8px 2px 8px;
+    font-size: 11px;
+    min-height: 0;
+}
+
+.orders-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 0 5px 0;
+}
+
+.orders-row__who {
+    flex-direction: row;
+    align-items: center;
+}
+
+.orders-row__ship {
+    width: 26px;
+    height: 26px;
+    margin-right: 6px;
+}
+
+/* ---------- best time vs par ---------- */
+
+.stage-row__time {
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.stage-row__time--under {
+    color: var(--lime-dark);
+}
+
+.reward-tile__value--under {
+    color: var(--lime-dark);
+}
+
+.results-newbest {
+    position: absolute;
+    top: -12px;
+    right: -10px;
+    rotate: 8deg;
+}
+
+/* Full 10-stage track: smaller nodes so the whole campaign fits the strip (labels show the stage number). */
+.stage-path--long .path-node {
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    font-size: 13px;
+}
+
+.stage-path--long .path-node--current {
+    width: 46px;
+    height: 46px;
+    border-radius: 23px;
+    font-size: 15px;
+}
+
+.stage-path--long .path-node--boss {
+    width: 42px;
+    height: 42px;
+    border-radius: 21px;
+}
+
+.stage-path--long .path-node .icon {
+    width: 26px;
+    height: 26px;
+}
+
+.stage-path--long .path-link {
+    min-width: 4px;
+    max-width: 22px;
+}
+
+.orders-well .hint {
+    white-space: normal;
+}

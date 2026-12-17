@@ -55,7 +55,8 @@ namespace CtrlZed.UI.IdleShell
         private Label _offlineCoins, _offlineAway, _offlineCap, _offlineRate;
         private VisualElement _offlineBar;
         private Label _resultsTitle, _resultsSubtitle, _resultsCoins, _resultsDrives, _goalLabel, _goalValue, _settingsNote;
-        private VisualElement _goalBar, _rewardCoins, _rewardDrives;
+        private Label _resultsTime, _resultsTimeNote, _resultsNewBest;
+        private VisualElement _goalBar, _rewardCoins, _rewardDrives, _rewardTime;
         private Button _resultsPrimary, _resultsSecondary, _settingsTitle, _settingsFullscreen;
         private RunResult _lastResult;
         private int _runSpeed = 1;
@@ -178,7 +179,7 @@ namespace CtrlZed.UI.IdleShell
             _squad = new SquadTabPresenter(_pages[1], _ctx);
             _os = new OsTabPresenter(_pages[2], _ctx);
             _campaign = new CampaignTabPresenter(_pages[3], _ctx, DeployEndless);
-            _runPanel = new RunPanelPresenter(_runPage);
+            _runPanel = new RunPanelPresenter(_runPage, _ctx);
 
             // Welcome back
             _welcome = Ui.Q<VisualElement>(_root, "welcomeBack");
@@ -199,6 +200,10 @@ namespace CtrlZed.UI.IdleShell
             _rewardDrives = Ui.Q<VisualElement>(_root, "rewardDrives");
             _resultsCoins = Ui.Q<Label>(_root, "resultsCoins");
             _resultsDrives = Ui.Q<Label>(_root, "resultsDrives");
+            _rewardTime = Ui.Q<VisualElement>(_root, "rewardTime");
+            _resultsTime = Ui.Q<Label>(_root, "resultsTime");
+            _resultsTimeNote = Ui.Q<Label>(_root, "resultsTimeNote");
+            _resultsNewBest = Ui.Q<Label>(_root, "resultsNewBest");
             _goalLabel = Ui.Q<Label>(_root, "goalLabel");
             _goalValue = Ui.Q<Label>(_root, "goalValue");
             _goalBar = Ui.Q<VisualElement>(_root, "goalBar");
@@ -430,31 +435,34 @@ namespace CtrlZed.UI.IdleShell
         {
             StageView sel = _model.SelectedStage;
             if (sel == null) return;
-            SectorView sector = null;
-            foreach (SectorView s in _model.GetCampaign())
-                if (s.Id == sel.SectorId) sector = s;
-            if (sector == null) return;
+            // The whole campaign (1-1 … 1-10) on one track; the model's two halves are not shown.
+            var stages = new List<StageView>();
+            foreach (SectorView s in _model.GetCampaign()) stages.AddRange(s.Stages);
+            if (stages.Count == 0) return;
 
-            _stripSector.text = sector.Name;
+            _stripSector.text = sel.BestSeconds is double best
+                ? $"CAMPAIGN · BEST {Fmt.Clock((float)best)} · PAR {Fmt.Clock((float)sel.ParSeconds)}"
+                : $"CAMPAIGN · PAR {Fmt.Clock((float)sel.ParSeconds)}";
             _stripStage.text = $"STAGE {sel.Label}";
             StageView patrolStage = _model.PatrolStage;
             if (patrolStage == null) _arenaStatus.text = "NO PATROL YET · CLEAR A STAGE";
 
-            string sig = $"{sel.Id}|{patrolStage?.Id}|{string.Join(",", sector.Stages.ConvertAll(s => s.Cleared ? "c" : s.Unlocked ? "u" : "l"))}";
+            string sig = $"{sel.Id}|{patrolStage?.Id}|{string.Join(",", stages.ConvertAll(s => s.Cleared ? "c" : s.Unlocked ? "u" : "l"))}";
             if (!Equals(_stagePath.userData, sig))
             {
                 _stagePath.userData = sig;
                 _stagePath.Clear();
-                for (int i = 0; i < sector.Stages.Count; i++)
+                _stagePath.EnableInClassList("stage-path--long", stages.Count > 6);
+                for (int i = 0; i < stages.Count; i++)
                 {
-                    StageView st = sector.Stages[i];
+                    StageView st = stages[i];
                     if (i > 0)
                     {
                         VisualElement link = Ui.El("path-link");
-                        link.EnableInClassList("path-link--done", sector.Stages[i - 1].Cleared);
+                        link.EnableInClassList("path-link--done", stages[i - 1].Cleared);
                         _stagePath.Add(link);
                     }
-                    Button node = Ui.Btn(st.IsBoss ? "" : st.Label, null, "path-node");
+                    Button node = Ui.Btn(st.IsBoss ? "" : (stages.Count > 6 ? st.Label.Substring(st.Label.IndexOf('-') + 1) : st.Label), null, "path-node");
                     if (st.IsBoss) node.Add(Ui.Icon("icon--skull"));
                     node.EnableInClassList("path-node--cleared", st.Cleared && !st.IsSelected);
                     node.EnableInClassList("path-node--current", st.IsSelected);
@@ -468,7 +476,7 @@ namespace CtrlZed.UI.IdleShell
                         else _ctx.NotEnough(node, "progress: clear the previous stage");
                     };
                     _ctx.AttachTooltip(node, () => ($"STAGE {st.Label}{(st.IsBoss ? " · BOSS" : "")}",
-                        $"Rec. Power {Fmt.Number(st.RecommendedPower)}",
+                        $"Rec. Power {Fmt.Number(st.RecommendedPower)} · " + (st.BestSeconds is double b ? $"best {Fmt.Clock((float)b)} / par {Fmt.Clock((float)st.ParSeconds)}" : $"par {Fmt.Clock((float)st.ParSeconds)}"),
                         st.IsPatrol ? "Your squad is patrolling here while idle."
                         : st.Unlocked ? (st.Cleared ? "Cleared. Patrol it from the Campaign tab, or replay it." : "Next up. Click to select.") : "Locked"));
                     _stagePath.Add(node);
@@ -536,7 +544,7 @@ namespace CtrlZed.UI.IdleShell
             Ui.Show(_runHud, true);
             UiTween.Pop(_runHud, 0f, 0.8f, 0.3f);
             _arenaEl.AddToClassList("arena--run");
-            _arenaStatus.text = $"{run.SectorName} · IN BATTLE";
+            _arenaStatus.text = run.WaveCount <= 0 ? "ENDLESS · IN BATTLE" : "CAMPAIGN · IN BATTLE";
             _arena.ClearEnemies();   // drop the patrol's enemies
             _arenaStatus.RemoveFromClassList("arena-status--warn");
             foreach (Button t in _tabs)
@@ -576,7 +584,7 @@ namespace CtrlZed.UI.IdleShell
         private void UpdatePatrolStatus(RunView patrol)
         {
             int os = patrol.OsMaxHp <= 0 ? 100 : Mathf.RoundToInt(100f * patrol.OsHp / patrol.OsMaxHp);
-            string text = $"{patrol.SectorName} · PATROLLING {patrol.StageLabel} · WAVE {patrol.Wave}/{patrol.WaveCount} · OS {os}%";
+            string text = $"PATROLLING {patrol.StageLabel} · WAVE {patrol.Wave}/{patrol.WaveCount} · OS {os}%";
             if (text == _patrolStatus) return;
             _patrolStatus = text;
             _arenaStatus.text = text;
@@ -614,7 +622,8 @@ namespace CtrlZed.UI.IdleShell
             UiTween.Fill(_osBar, os01, instant: false, duration: 0.2f);
             _osBar.Q(className: "bar__fill").EnableInClassList("bar__fill--red", os01 < 0.3f);
             _osValue.text = $"{Fmt.Number(run.OsHp)} / {Fmt.Number(run.OsMaxHp)}";
-            _runStage.text = endless ? $"ENDLESS · {wave}" : $"STAGE {run.StageLabel} · {wave}";
+            string clock = Fmt.Clock(run.Seconds) + (run.ParSeconds > 0 ? $" / PAR {Fmt.Clock(run.ParSeconds)}" : "");
+            _runStage.text = endless ? $"ENDLESS · {wave} · {clock}" : $"STAGE {run.StageLabel} · {wave} · {clock}";
             _breach.text = $"BREACH IN {Fmt.Clock(run.BreachSeconds)}";
             _breach.EnableInClassList("run-hud__breach--warn", run.BreachSeconds <= 3f);
             for (int i = 0; i < _speed.Length; i++)
@@ -640,8 +649,10 @@ namespace CtrlZed.UI.IdleShell
                 case RunEndReason.Victory:
                     SetRibbon("STAGE CLEAR", "ribbon--lime");
                     _resultsSubtitle.text = result.FirstClear
-                        ? $"{result.StageLabel} cleared for the first time!" + (result.UnlockedSectorName != null ? $"  {result.UnlockedSectorName} is now open." : "")
+                        ? $"{result.StageLabel} cleared for the first time!" + (result.UnlockedEndless ? "  ENDLESS is now unlocked." : "")
                         : $"{result.StageLabel} cleared again. Coins banked.";
+                    if (result.NewBestTime && result.PreviousBestSeconds is double prev)
+                        _resultsSubtitle.text += $"  New best time, {Fmt.Clock((float)(prev - result.Seconds))} faster.";
                     if (result.NewPatrolStageLabel != null)
                         _resultsSubtitle.text += $"  Your squad now patrols {result.NewPatrolStageLabel}.";
                     Ui.SetText(_resultsPrimary, "NEXT STAGE  ›");
@@ -652,7 +663,7 @@ namespace CtrlZed.UI.IdleShell
                     long shortBy = result.NextRecommendedPower - result.Power;
                     _resultsSubtitle.text = shortBy > 0
                         ? $"You keep every coin you earned. You are {Fmt.Number(shortBy)} Power short of the recommended Power."
-                        : "You keep every coin you earned. Try a different leader mode or upgrade the OS.";
+                        : "You keep every coin you earned. Try different squad orders or upgrade the OS.";
                     Ui.SetText(_resultsPrimary, "RETRY");
                     Ui.SetText(_resultsSecondary, "UPGRADE SQUAD");
                     break;
@@ -667,6 +678,21 @@ namespace CtrlZed.UI.IdleShell
             _resultsCoins.text = "+0";
             _resultsDrives.text = $"+{result.Drives}";
             Ui.Show(_rewardDrives, result.Drives > 0 || result.Reason == RunEndReason.Victory);
+            // Clear time vs par (campaign stages only; Endless and patrol have no par).
+            bool timed = result.ParSeconds > 0;
+            Ui.Show(_rewardTime, timed);
+            if (timed)
+            {
+                _resultsTime.text = Fmt.Clock((float)result.Seconds);
+                bool won = result.Reason == RunEndReason.Victory;
+                _resultsTimeNote.text = won
+                    ? (result.Seconds <= result.ParSeconds ? $"under par {Fmt.Clock((float)result.ParSeconds)}" : $"par {Fmt.Clock((float)result.ParSeconds)}")
+                    : $"run time · par {Fmt.Clock((float)result.ParSeconds)}";
+                _resultsTime.EnableInClassList("reward-tile__value--under", won && result.Seconds <= result.ParSeconds);
+                Ui.Show(_resultsNewBest, result.NewBestTime);
+                if (result.NewBestTime) UiTween.Pop(_resultsNewBest, 0.6f, 0.4f, 0.35f);
+                UiTween.Pop(_rewardTime, 0.45f, 0.6f, 0.35f);
+            }
             RefreshResultsGoal();
 
             UiTween.Fade(_results, true, 0.2f);

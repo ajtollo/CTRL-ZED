@@ -24,6 +24,16 @@ While you're in the hub, the squad patrols a cleared stage. The arena runs a rea
 - If the patrol is overrun (its OS falls), it just restarts on the same stage. Nothing is lost.
 - Deploying pauses the patrol. It resumes when you return to the hub.
 
+## Campaign, best times and squad orders
+
+- **One campaign of 10 stages**, 1-1 to 1-10. Bosses are at 1-5 and 1-10, and clearing 1-10 unlocks Endless. The Campaign tab and the bottom track show it as one list. Internally `CampaignCatalog` splits it in two halves, `sector1a` and `sector1b`, because `CampaignRules` needs a boss to close a sector.
+- **Long runs.** Each stage follows `StagePlanner.Build(n)`: 10 waves (11 on boss stages), each ending on a kill quota. The field refills up to the wave's cap. The breach timer and coins per enemy family come from the plan too.
+- **Best time vs par.** The run clock is game time, so 2× and 3× speed don't change it. The best win per stage is saved in `stageBestTimes`. The Campaign rows, the strip and the results screen show best vs par. A faster win shows NEW BEST.
+- **Squad orders, per ship.** Stance (Passive / Neutral / Aggressive) and target priority (Nearest, Ranged, Chargers, Siege, Weakest, Toughest).
+  - The rules are the real `ShipTactics` (guard / engage / keep distances, `PickTarget`), with class defaults from `ShipTactics.DefaultOrders`.
+  - Set them in the Squad tab, or mid-run in the run panel: right-click the priority button to go back. The battle re-reads them every half second.
+- Tuning knobs for the stub battle are at the top of `StubRunSimulation`: `EnemyBaseHp`, `CoreShotFactor` and the leak `Attack`. At recommended Power a stage clears close to par (about 9–10 minutes). At 15% over it clears comfortably under par.
+
 ## Desktop controls
 
 | Key | Action |
@@ -60,9 +70,9 @@ While you're in the hub, the squad patrols a cleared stage. The arena runs a rea
 - `OfflineEarningsCalculator`
 - `EndlessMilestones`
 
-It saves `SaveDataV2` to PlayerPrefs under `CtrlZed.IdleShell.Slot{n}`. This is separate from the game's real save.
+It saves `SaveDataV2` to PlayerPrefs under `CtrlZed.IdleShell.v2.Slot{n}`. This is separate from the game's real save.
 
-Runs are a small simulation in `StubRunSimulation` so they can be watched. It covers waves, the breach timer, enemies leaking into the core, auto-cast skills, leader modes and perks.
+Runs are a small simulation in `StubRunSimulation` so they can be watched. It covers the real stage plans (kill-quota waves, boss waves, enemy mix), the real breach timer, enemy roles (`EnemyTactics`), squad orders (`ShipTactics`), enemies leaking into the core, auto-cast skills and perks.
 
 ## Plugging in the real game
 

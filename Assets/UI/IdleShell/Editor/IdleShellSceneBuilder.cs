@@ -78,7 +78,11 @@ namespace CtrlZed.UI.IdleShell.Editor
         [MenuItem("CTRL-ZED/Idle Shell/Reset Stub Saves", priority = 20)]
         public static void ResetStubSaves()
         {
-            for (int i = 0; i < 3; i++) PlayerPrefs.DeleteKey("CtrlZed.IdleShell.Slot" + i);
+            for (int i = 0; i < 3; i++)
+            {
+                PlayerPrefs.DeleteKey("CtrlZed.IdleShell.v2.Slot" + i);
+                PlayerPrefs.DeleteKey("CtrlZed.IdleShell.Slot" + i);   // pre-10-stage saves
+            }
             PlayerPrefs.Save();
             Debug.Log("Idle Shell: stub save slots cleared (slot 1 returns to the sample save).");
         }

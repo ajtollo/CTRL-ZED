@@ -56,6 +56,7 @@ IdleShell/
 ├── Fonts/                   Lilita One + Baloo 2 (with their licence files)
 ├── ShellController.cs       screen flow, top bar, bottom strip, hotkeys, pop-ups
 ├── Views/                   one C# "presenter" per tab, plus the arena
+│   └── OrdersUi.cs          the stance switch + target button (Squad tab and run panel share it)
 ├── Util/
 │   ├── Ui.cs                helpers that create elements from C#
 │   ├── UiTween.cs           animations (DOTween)
@@ -356,6 +357,18 @@ list.Add(row);
 ```
 
 To change how those rows look, edit their classes in `Shell.uss` (`.perk-row`, for example). To change what's in them, edit the presenter. `OsTabPresenter.Refresh()` builds the perk rows, for example.
+
+Where the main lists are built:
+
+| What | Built in | Styled by |
+| --- | --- | --- |
+| Campaign stage rows (with "BEST 8:42 · PAR 9:10") | `CampaignTabPresenter.BuildStageRow` and `TimeLine` | `.stage-row`, `.stage-row__time`, `.stage-row__time--under` (best beat par) |
+| Bottom stage track (all 10 stages) | `ShellController.RefreshHubStrip` | `.path-node`, `.path-link`; the smaller 10-stage size is `.stage-path--long` |
+| Squad orders rows | `SquadTabPresenter.Refresh` using `OrdersUi.Build(..., compact: false)` | `.orders-row`, `.orders`, `.orders__priority` |
+| Orders in the run panel | `RunPanelPresenter.Update` using `OrdersUi.Build(..., compact: true)` | `.orders--compact` |
+| Results time tile and NEW BEST | `ShellController.OnRunEnded` | `.reward-tile`, `.reward-tile__value--under`, `.results-newbest` |
+
+The words on the orders controls (stance names, tooltips like "Shooters first (spyware).") are all in `Views/OrdersUi.cs`.
 
 ### 6.5 Animations
 
