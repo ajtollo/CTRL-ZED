@@ -20,12 +20,13 @@
     background-color: var(--space-900);
     color: var(--ink);
     font-size: 16px;
-    -unity-font: url("project://database/Assets/Core/System/TextMesh%20Pro/Fonts/LiberationSans.ttf?fileID=12800000&guid=e3265ab4bf004d28a9537516768c1c75&type=3#LiberationSans");
-    -unity-font-style: bold;
+    /* Body text: Baloo 2 Bold, as in the Figma redesign. The file is already bold, so no synthetic bold. */
+    -unity-font: url("../Fonts/Baloo2-Bold.ttf");
+    -unity-font-style: normal;
 }
 
 .display {
-    -unity-font: url("project://database/Assets/Resources/CyberpunkCraftpixPixel.otf?fileID=12800000&guid=ecfcc78e9cd08274a80ca0984b9c0047&type=3#CyberpunkCraftpixPixel");
+    -unity-font: url("../Fonts/LilitaOne-Regular.ttf");
     -unity-font-style: normal;
 }
 
@@ -262,7 +263,7 @@
     color: var(--ink);
     font-size: 20px;
     -unity-text-align: middle-center;
-    -unity-font-style: bold;
+    -unity-font-style: normal;
     transition-duration: 0.08s;
     overflow: visible;
 }
@@ -372,7 +373,7 @@
     background-color: rgba(0, 0, 0, 0);
     color: var(--muted);
     font-size: 13px;
-    -unity-font-style: bold;
+    -unity-font-style: normal;
     transition-duration: 0.1s;
     overflow: visible;
 }
@@ -927,7 +928,7 @@
 }
 
 .tab__label {
-    font-size: 15px;
+    font-size: 18px;
     color: var(--muted);
 }
 
@@ -1051,12 +1052,12 @@
 }
 
 .stat-row__name {
-    font-size: 17px;
+    font-size: 18px;
     margin-right: 8px;
 }
 
 .stat-row__value {
-    font-size: 19px;
+    font-size: 22px;
     margin-top: 2px;
 }
 
@@ -1731,7 +1732,7 @@
 
 /* Enemy art has wide transparent margins (Spyware fills only 22% of its canvas).
    Zoom each sprite so the creature fills its hit box. */
-.enemy.enemy--spyware { background-size: 400% 400%; background-position-x: center 0; background-position-y: center 0; }
+.enemy.enemy--spyware { background-size: 400% 400%; background-position-x: center; background-position-y: center; }
 .enemy.enemy--malware { background-size: 125% 125%; }
 .enemy.enemy--ransomware { background-size: 130% 130%; }
 .enemy.enemy--botnet { background-size: 130% 130%; }
@@ -1751,7 +1752,7 @@
     font-size: 11px;
     padding: 0 0 0 4px;
     margin: 0;
-    -unity-font-style: bold;
+    -unity-font-style: normal;
 }
 
 .stage-row__patrol {
@@ -1802,4 +1803,34 @@
 
 .ship-token--hit {
     border-color: var(--red);
+}
+
+
+/* ---------- typography (Figma: Lilita One headings, Baloo 2 body, Baloo 2 ExtraBold numbers) ---------- */
+
+/* Headings, buttons, tabs and big numbers. */
+.h1,
+.h2,
+.btn,
+.tab__label,
+.stat-row__name,
+.section-title,
+.class-chip__name,
+.skill-card__name,
+.strip__title,
+.ribbon,
+.modal__big,
+.float-text {
+    -unity-font: url("../Fonts/LilitaOne-Regular.ttf");
+    -unity-font-style: normal;
+}
+
+/* Stat values, wallet and other counters. */
+.chip__value,
+.stat-row__value,
+.cost-btn__value,
+.rec-value,
+.earn-tile__value {
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+    -unity-font-style: normal;
 }
