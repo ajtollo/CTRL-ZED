@@ -216,7 +216,17 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
 
     public bool TryUpgradeStat(ShipClass shipClass, Stat stat, BuyAmount amount) => P != null && P.TryUpgrade(Id(shipClass), stat, Amount(amount));
     public bool TryUpgradeSkill(ShipClass shipClass, int skillIndex) => false;
-    public bool TryUnlockClass(ShipClass shipClass) => P != null && P.TryUnlockClass(Id(shipClass));
+    /// <summary>
+    /// Unlocks a class. The hub patrol restarts so the new ship joins it straight away (ships are
+    /// created when a patrol or run starts). A deploy already running gets it from the next run.
+    /// </summary>
+    public bool TryUnlockClass(ShipClass shipClass)
+    {
+        if (P == null || !P.TryUnlockClass(Id(shipClass))) return false;
+        _patrol = null; // restarted on the next tick with the new squad
+        Changed?.Invoke();
+        return true;
+    }
     public void SetLeader(ShipClass shipClass) => P?.SetLeader(Id(shipClass));
 
     /// <summary>Leader movement modes were replaced by per-ship orders; nothing to store.</summary>
