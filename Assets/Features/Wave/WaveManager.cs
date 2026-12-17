@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using CtrlZed.Logic.Combat;
 
 public class WaveManager : MonoBehaviour, IWaveManager
 {
@@ -17,7 +18,10 @@ public class WaveManager : MonoBehaviour, IWaveManager
     // Cached service references
     private ISoundService soundService;
     private IEnemyManager enemyManager;
-    private AttackTimer attackTimer;
+    private readonly BreachTimer breachTimer = new();
+
+    /// <summary>Breach countdown for the current wave (read by UI; logic lives in WaveService).</summary>
+    public BreachTimer Breach => breachTimer;
 
     public void Initialize()
     {
@@ -26,7 +30,6 @@ public class WaveManager : MonoBehaviour, IWaveManager
         currentWave = null;
 
         enemyManager = ServiceLocator.Get<IEnemyManager>();
-        attackTimer = ServiceLocator.Get<GameplayUIController>().timer;
         SceneEventBus.Subscribe<EnemyDefeatedEvent>(OnEnemyDefeated);
         Debug.Log("[WaveManager] Initialized");
     }
@@ -70,7 +73,7 @@ public class WaveManager : MonoBehaviour, IWaveManager
         }
 
         var config = waveConfigs[waveIndex];
-        currentWave = new WaveService(config, spawner, attackTimer);
+        currentWave = new WaveService(config, spawner, breachTimer);
 
         currentWave.StartWave();
 

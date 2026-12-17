@@ -175,10 +175,13 @@ public class GameInitiator : MonoBehaviour
         await UniTask.Yield();
 
         // For Gameplay scene in dev mode, use currentLevel if set, otherwise tutorialLevel
-        if (currentScene == "Gameplay")
+        // Any scene with a GameplayManager is a battle scene (e.g. Gameplay, or the BattleTest sandbox).
+        bool isBattleScene = currentScene == "Gameplay" || FindAnyObjectByType<GameplayManager>() != null;
+        if (isBattleScene)
         {
-            var levelToUse = currentLevel != null ? currentLevel : tutorialLevel;
             var levelManager = ServiceLocator.Get<ILevelManager>();
+            var levelToUse = currentLevel != null ? currentLevel : tutorialLevel;
+            if (levelToUse == null) levelToUse = levelManager.GetDefaultLevel();
 
             Debug.Log($"[GameInitiator] Dev mode - currentLevel field: '{currentLevel?.levelName ?? "NULL"}'");
             Debug.Log($"[GameInitiator] Dev mode - levelToUse: '{levelToUse?.levelName ?? "NULL"}'");
@@ -188,7 +191,9 @@ public class GameInitiator : MonoBehaviour
             isInTutorial = (levelToUse == tutorialLevel);
 
             Debug.Log($"[GameInitiator] Dev mode - LevelManager.activeLevel AFTER: '{levelManager.activeLevel?.levelName ?? "NULL"}'");
-            SwitchStates(GameState.Gameplay);
+            // Already in the battle scene: only switch state for the real Gameplay scene, so a
+            // sandbox scene isn't replaced by loading "Gameplay" by name.
+            if (currentScene == "Gameplay") SwitchStates(GameState.Gameplay);
         }
         else
         {

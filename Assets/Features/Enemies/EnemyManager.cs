@@ -56,6 +56,7 @@ public class EnemyManager : MonoBehaviour, IEnemyManager
     }
 
     public int ActiveEnemyCount => activeEnemies.Count;
+    public IReadOnlyList<EnemyService> ActiveEnemies => activeEnemies;
     public void SetStealth(bool val)
     {
         InStealth = val;

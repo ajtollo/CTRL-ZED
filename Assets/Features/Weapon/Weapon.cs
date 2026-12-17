@@ -57,7 +57,9 @@ public class Weapon : MonoBehaviour, IWeapon
                 rb.AddForce(firepoint.up * fireForce, ForceMode2D.Impulse);
             }
             bullet.transform.up = firepoint.up;
-            nextFireTime = Time.time + (1f / fireRate);
+            // Click boost (idle-clicker mechanic) speeds up player ships only.
+            float rate = sourceType == SourceType.Player ? fireRate * FireRateBoost.Multiplier : fireRate;
+            nextFireTime = Time.time + (1f / rate);
             soundService.Play(SoundCategory.Gameplay, SoundType.Gameplay_Shoot);
         }
     }

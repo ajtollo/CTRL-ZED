@@ -9,10 +9,12 @@ public class PlayerMovement : MonoBehaviour
     private Vector2 inputDirection;
     private Vector2 aimDirection;
     private bool rotateToMouse = false;
+    private PlayerDash dash;
     public void Initialize(Rigidbody2D rb, float moveSpeed)
     {
         this.rb = rb;
         this.moveSpeed = moveSpeed;
+        dash = GetComponent<PlayerDash>();
         Debug.Log("[PlayerMovement] Succesfully initialized");
     }
 
@@ -28,6 +30,7 @@ public class PlayerMovement : MonoBehaviour
     private void FixedUpdate()
     {
         if (rb == null || rb.bodyType == RigidbodyType2D.Static) return;
+        if (dash != null && dash.IsDashing) return; // let skill dashes drive velocity
 
         // Move
         rb.linearVelocity = inputDirection * moveSpeed;

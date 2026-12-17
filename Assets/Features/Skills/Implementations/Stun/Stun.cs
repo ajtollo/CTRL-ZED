@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Stun : MonoBehaviour, ISkill, IStatProvider
+public class Stun : MonoBehaviour, ISkill, IStatProvider, ISkillAutoCast
 {
     [Header("Assigned Via Execution time -- Dont touch")]
     [SerializeField] private SkillConfig config;
@@ -18,7 +18,12 @@ public class Stun : MonoBehaviour, ISkill, IStatProvider
     public float stunRadius = 5f;
     public float slowAmount = 0f;
     private CircleCollider2D triggerCollider;
-    public List<EnemyService> enemiesInRange;
+    // Enemies stunned by casts that are still running. May hold an enemy more than once when casts
+    // overlap (cooldown == lifetime); an enemy is released only when no running cast holds it.
+    public List<EnemyService> enemiesInRange = new List<EnemyService>();
+    [Header("Auto-cast")]
+    [Tooltip("Cast when at least this many enemies are within stunRadius of the caster.")]
+    [SerializeField] private int autoCastMinEnemies = 3;
     [SerializeField] private Collider2D[] hits;
     private void Awake()
     {
@@ -40,9 +45,11 @@ public class Stun : MonoBehaviour, ISkill, IStatProvider
         if (!CanActivate()) return;
         isActivate = true;
         lastUsedTime = Time.time;
+        GameObject castVfx = null;
+        var stunnedThisCast = new List<EnemyService>();
         if (config.vfxPrefab != null)
         {
-            vfx = Instantiate(config.vfxPrefab, user.transform.position, Quaternion.identity, user.transform);
+            vfx = castVfx = Instantiate(config.vfxPrefab, user.transform.position, Quaternion.identity, user.transform);
             // Match size to slow radius
             float scale = stunRadius * 2f; // diameter = radius * 2
             vfx.transform.localScale = new Vector3(scale, scale, 1f);
@@ -53,35 +60,39 @@ public class Stun : MonoBehaviour, ISkill, IStatProvider
         foreach (var hit in hits)
         {
             var enemyService = hit.GetComponent<EnemyService>();
-            if (enemyService != null && !enemiesInRange.Contains(enemyService))
+            if (enemyService != null && !stunnedThisCast.Contains(enemyService))
             {
+                stunnedThisCast.Add(enemyService);
                 enemiesInRange.Add(enemyService);
-                hit.GetComponent<EnemyFollow>().ApplyStun(slowAmount);
+                hit.GetComponent<EnemyFollow>()?.ApplyStun(slowAmount);
             }
         }
 
         Debug.Log($"{user.name} used {config.skillName}");
-        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime());
+        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(castVfx, stunnedThisCast));
     }
 
-    private IEnumerator RemoveAfterLifetime()
+    public bool ShouldAutoCast(AutoCastContext context)
+    {
+        return context.EnemiesWithin(stunRadius) >= autoCastMinEnemies;
+    }
+
+    private IEnumerator RemoveAfterLifetime(GameObject castVfx, List<EnemyService> stunnedThisCast)
     {
         yield return new WaitForSeconds(config.skillLifetime);
-        Destroy(vfx);
-        for (int i = enemiesInRange.Count - 1; i >= 0; i--)
+        if (castVfx != null) Destroy(castVfx);
+        // Only release this cast's enemies, and only if a newer, still-running cast didn't stun
+        // them again (previously the older cast's expiry cleared the newer cast's stun).
+        enemiesInRange.RemoveAll(e => e == null); // Enemy got destroyed/killed
+        foreach (var enemy in stunnedThisCast)
         {
-            var enemy = enemiesInRange[i];
-            if (enemy == null) // Enemy got destroyed/killed
-            {
-                enemiesInRange.RemoveAt(i);
-                continue;
-            }
+            if (enemy == null) continue;
+            enemiesInRange.Remove(enemy);
+            if (enemiesInRange.Contains(enemy)) continue;
 
             var follow = enemy.GetComponent<EnemyFollow>();
             if (follow != null)
                 follow.ClearStun(); // or ClearSlow()
-
-            enemiesInRange.RemoveAt(i); // cleanup
         }
         Debug.Log($"{user.name} {config.skillName} expired");
     }

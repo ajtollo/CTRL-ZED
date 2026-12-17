@@ -24,6 +24,9 @@ public class GameplayStartState : GameplayStateBase
         }
 
         Manager.IsGameActive = true;
+
+        // Fully automatic: no start button needed, the next wave begins on its own.
+        Manager.QueueAutoStart();
     }
 
     public override void Update()

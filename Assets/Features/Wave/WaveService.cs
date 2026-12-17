@@ -2,19 +2,20 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using CtrlZed.Logic.Combat;
 
 public class WaveService
 {
     private readonly WaveConfig config;
     private readonly EnemySpawner spawner;
-    private readonly AttackTimer timer;
+    private readonly BreachTimer timer;
 
     private float spawnTimer;
     private int killCount;
     private bool isActive;
     private bool isComplete = false;
 
-    public WaveService(WaveConfig config, EnemySpawner spawner, AttackTimer timer)
+    public WaveService(WaveConfig config, EnemySpawner spawner, BreachTimer timer)
     {
         this.config = config;
         this.spawner = spawner;
@@ -27,8 +28,8 @@ public class WaveService
         killCount = 0;
         spawnTimer = 0;
 
-        timer.SetupTimer(config.attackTimer);
-        timer.SetupAttackTimerDmaage(config.minAttackTimerDamage, config.maxAttackTimerDamage);
+        // Restarts the countdown with this wave's interval (fixes the old 5s first countdown).
+        timer.Configure(config.attackTimer, config.minAttackTimerDamage, config.maxAttackTimerDamage);
         Debug.Log($"[WaveService] Wave started");
     }
 
@@ -42,7 +43,12 @@ public class WaveService
             spawnTimer = 0;
             SpawnEnemy();
         }
-        timer.TriggerTimer();
+        float breach = (float)timer.Tick(Time.deltaTime, () => UnityEngine.Random.value);
+        if (breach > 0f)
+        {
+            var core = ServiceLocator.TryGet<OSCore>();
+            if (core != null) core.TakeDamage(breach);
+        }
     }
     private void SpawnEnemy()
     {
