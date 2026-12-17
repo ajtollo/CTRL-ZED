@@ -54,7 +54,7 @@ namespace CtrlZed.Tests.EditMode.Meta
             Assert.AreEqual(3, p.FirstClearDrives("1-5"));
             Assert.IsTrue(p.IsBossStage("1-10"));
             Assert.IsFalse(p.IsBossStage("1-9"));
-            Assert.That(p.ParSeconds("1-1"), Is.InRange(540, 660));
+            Assert.That(p.ParSeconds("1-1"), Is.InRange(130, 170));
             Assert.IsNull(p.BestSeconds("1-1"));
             Assert.AreEqual(0, p.RecommendedPower("nope"));
         }

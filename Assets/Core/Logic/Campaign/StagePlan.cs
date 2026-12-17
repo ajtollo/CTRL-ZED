@@ -73,16 +73,20 @@ namespace CtrlZed.Logic.Campaign
     /// </summary>
     public static class StagePlanner
     {
-        public const int WavesPerStage = 10;
-        public const double WaveParSeconds = 55;
-        public const double BossWaveParSeconds = 60;
+        // About 2.5 minutes a stage at recommended Power (+45s boss wave on 1-5 and 1-10).
+        public const int WavesPerStage = 5;
+        public const double WaveParSeconds = 35;
+        public const double BossWaveParSeconds = 45;
+        /// <summary>Wave size ramp: wave 1 is gentle (half size), the last wave is 1.2x.</summary>
+        public const double FirstWaveRamp = 0.5;
+        public const double LastWaveRamp = 1.2;
         /// <summary>Calibration: kills per second a squad at exactly the recommended Power manages. Tune after playtests.</summary>
         public const double KillsPerSecondAtPar = 0.5;
         public const double SpawnInterval = 0.5;
         public const double EnemyGrowth = 1.25;
         public const double CoinGrowth = 1.3;
         public const double BossCoinMultiplier = 40;
-        public const int BossEscortQuota = 10;
+        public const int BossEscortQuota = 6;
 
         public static double BaseCoins(EnemyFamily family) => family switch
         {
@@ -105,7 +109,8 @@ namespace CtrlZed.Logic.Campaign
 
             for (int w = 1; w <= WavesPerStage; w++)
             {
-                double ramp = 0.8 + 0.4 * (w - 1) / (WavesPerStage - 1); // later waves are bigger
+                double ramp = FirstWaveRamp + (LastWaveRamp - FirstWaveRamp) * (w - 1) / (WavesPerStage - 1); // later waves are bigger
+                bool firstWave = w == 1;
                 var wave = new WavePlan
                 {
                     Number = w,
@@ -113,9 +118,10 @@ namespace CtrlZed.Logic.Campaign
                     MaxAlive = MaxAliveFor(stageNumber, w),
                     SpawnInterval = SpawnInterval,
                     Mix = mix,
-                    BreachInterval = 20,
-                    BreachMinFraction = 0.03,
-                    BreachMaxFraction = 0.04,
+                    // Wave 1 is a warm-up: slower, lighter breaches.
+                    BreachInterval = firstWave ? 30 : 20,
+                    BreachMinFraction = firstWave ? 0.02 : 0.03,
+                    BreachMaxFraction = firstWave ? 0.03 : 0.04,
                     ParSeconds = WaveParSeconds * ramp,
                 };
                 par += wave.ParSeconds;
@@ -154,7 +160,8 @@ namespace CtrlZed.Logic.Campaign
             };
         }
 
-        private static int MaxAliveFor(int stage, int wave) => 6 + (stage - 1) + (wave - 1) / 3;
+        /// <summary>Field cap: 4 on the first wave of 1-1, +1 per wave, +1 per two stages (max 12 on 1-10).</summary>
+        private static int MaxAliveFor(int stage, int wave) => 4 + (wave - 1) + (stage - 1) / 2;
 
         /// <summary>Which families appear on a stage (weights). Chargers first, shooters from 1-4, siege from 1-7.</summary>
         public static IReadOnlyList<KeyValuePair<EnemyFamily, double>> MixFor(int stage)

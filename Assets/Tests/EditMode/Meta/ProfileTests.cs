@@ -265,30 +265,43 @@ namespace CtrlZed.Tests.EditMode.Meta
     public class StagePlannerTests
     {
         [Test]
-        public void EveryStage_IsAboutTenMinutesAtPar()
+        public void EveryStage_IsAboutTwoAndAHalfMinutesAtPar_BossStagesAboutThree()
         {
             for (int n = 1; n <= CampaignCatalog.StageCount; n++)
             {
                 var plan = StagePlanner.Build(n);
-                Assert.That(plan.ParSeconds, Is.InRange(540, 660), "stage " + n);
+                if (plan.IsBoss) Assert.That(plan.ParSeconds, Is.InRange(170, 220), "stage " + n);
+                else Assert.That(plan.ParSeconds, Is.InRange(130, 170), "stage " + n);
             }
         }
 
         [Test]
-        public void NormalStage_HasTenWaves_BossStageAddsBossWave()
+        public void FirstWave_IsAGentleWarmUp()
         {
-            Assert.AreEqual(10, StagePlanner.Build(4).Waves.Count);
+            var s1 = StagePlanner.Build(1);
+            var w1 = s1.Waves[0];
+            Assert.AreEqual(4, w1.MaxAlive);
+            Assert.That(w1.KillQuota, Is.LessThanOrEqualTo(10));
+            Assert.AreEqual(30, w1.BreachInterval, 1e-9);
+            Assert.Less(w1.BreachMaxFraction, s1.Waves[1].BreachMinFraction + 1e-9);
+            Assert.Less(w1.KillQuota, s1.Waves[4].KillQuota);
+        }
+
+        [Test]
+        public void NormalStage_HasFiveWaves_BossStageAddsBossWave()
+        {
+            Assert.AreEqual(5, StagePlanner.Build(4).Waves.Count);
             var boss = StagePlanner.Build(5);
-            Assert.AreEqual(11, boss.Waves.Count);
-            Assert.IsTrue(boss.Waves[10].IsBossWave);
-            Assert.AreEqual(EnemyFamily.Ransomware, StagePlanner.Build(10).Waves[10].BossFamily);
+            Assert.AreEqual(6, boss.Waves.Count);
+            Assert.IsTrue(boss.Waves[5].IsBossWave);
+            Assert.AreEqual(EnemyFamily.Ransomware, StagePlanner.Build(10).Waves[5].BossFamily);
         }
 
         [Test]
         public void WavesEndOnKills_AndGrowThroughTheStage()
         {
             var waves = StagePlanner.Build(3).Waves;
-            Assert.Greater(waves[9].KillQuota, waves[0].KillQuota);
+            Assert.Greater(waves[4].KillQuota, waves[0].KillQuota);
             Assert.That(waves[0].SpawnInterval, Is.LessThan(1.0)); // spawning never caps clear speed
         }
 
