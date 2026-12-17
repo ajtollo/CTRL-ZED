@@ -19,7 +19,7 @@ using ShellRunEnd = CtrlZed.UI.IdleShell.RunEndReason;
 ///    orders and perks). A finished run is paid out with <see cref="Profile.ApplyRun"/>.
 ///  - Hub patrol also runs in the shell, on Profile.PatrolStageId (the player's pick, else the furthest
 ///    cleared stage).
-///  - Not in the game yet, so empty / zero here: skill upgrades, leader movement mode, Endless.
+///  - Not in the game yet, so empty / zero here: skill upgrades, leader movement mode.
 /// </summary>
 public sealed class GameShellModel : IShellModel, IRunSimHost
 {
@@ -375,7 +375,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         else p.SelectStage(stageId);
     }
 
-    public bool IsEndlessUnlocked => false;     // Endless is Phase 5
+    public bool IsEndlessUnlocked => P?.IsEndlessUnlocked ?? false;
 
     private StageView ToView(Profile p, StageInfo stage) => new StageView
     {
@@ -455,7 +455,16 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         Changed?.Invoke();
     }
 
-    public void StartEndless() { }              // Endless isn't in the game yet
+    /// <summary>Endless: opens after 1-10; builds on stage 1-10 and runs until defeat or retreat.</summary>
+    public void StartEndless()
+    {
+        Profile p = P;
+        if (p == null || _run != null || !p.IsEndlessUnlocked) return;
+        _patrol = null;
+        StageInfo last = p.Campaign.Stages[p.Campaign.Stages.Count - 1];
+        _run = new StubRunSimulation(this, last, "ENDLESS", endless: true);
+        Changed?.Invoke();
+    }
 
     public void SetRunSpeed(int speed)
     {
@@ -536,17 +545,22 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         string previousPatrol = PatrolStageIdFor(p);
 
         // Kill coins were already paid into the wallet during the run (see Tick).
-        RunRewards r = p.ApplyRun(run.Stage.Id, reason == ShellRunEnd.Victory, view.CoinsEarned, view.Seconds, coinsAlreadyPaid: true);
+        // Endless never "wins": the score is the waves cleared before the run ended.
+        RunRewards r = run.Endless
+            ? p.ApplyEndlessRun(Mathf.Max(0, view.Wave - 1), view.CoinsEarned, view.Seconds, coinsAlreadyPaid: true)
+            : p.ApplyRun(run.Stage.Id, reason == ShellRunEnd.Victory, view.CoinsEarned, view.Seconds, coinsAlreadyPaid: true);
 
         var result = new RunResult
         {
             Reason = reason,
-            StageId = run.Stage.Id,
-            StageLabel = $"STAGE {view.StageLabel}",
+            StageId = r.StageId,
+            StageLabel = run.Endless
+                ? $"ENDLESS · WAVE {r.EndlessWaves}{(r.NewBestEndlessWave ? " · NEW BEST" : "")}"
+                : $"STAGE {view.StageLabel}",
             Coins = r.Coins,
             Drives = r.Drives,
             FirstClear = r.FirstClear,
-            UnlockedEndless = false,            // Endless isn't playable yet
+            UnlockedEndless = r.UnlockedEndless,
             Power = p.Power,
             Seconds = view.Seconds,
             ParSeconds = view.ParSeconds,

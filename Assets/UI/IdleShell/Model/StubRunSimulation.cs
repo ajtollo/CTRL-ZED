@@ -121,7 +121,6 @@ namespace CtrlZed.UI.IdleShell
         // Static so ids stay unique across runs and patrol restarts (the arena keys enemies by id).
         private static int _nextEnemyId;
         private static int _nextShotId;
-        private readonly EndlessScalingConfig _endlessConfig = new EndlessScalingConfig();
 
         public StubRunSimulation(IRunSimHost model, StageInfo stage, string label, bool endless, bool patrol = false)
         {
@@ -262,7 +261,7 @@ namespace CtrlZed.UI.IdleShell
             return null;
         }
 
-        private bool IsBossWave => Endless ? EndlessScaling.IsBossWave(View.Wave) : _wave != null && _wave.IsBossWave;
+        private bool IsBossWave => _wave != null && _wave.IsBossWave;
 
         private bool BossAlive
         {
@@ -278,22 +277,14 @@ namespace CtrlZed.UI.IdleShell
         {
             _killsThisWave = 0;
             _bossSpawned = false;
-            if (Endless)
-            {
-                EndlessWaveParams p = EndlessScaling.GetWave(View.Wave, _endlessConfig);
-                _killsNeeded = Mathf.Max(4, p.RequiredKills / 2);
-                _spawnInterval = Mathf.Max(0.35f, p.SpawnInterval * 0.7f);
-                _maxAlive = 6 + View.Wave / 3;
-                _breach.Configure(20 * _breachSlow, View.OsMaxHp * 0.03, View.OsMaxHp * 0.04);
-            }
-            else
-            {
-                _wave = _plan.Waves[Mathf.Clamp(View.Wave - 1, 0, _plan.Waves.Count - 1)];
-                _killsNeeded = _wave.KillQuota;
-                _maxAlive = _wave.MaxAlive;
-                _spawnInterval = (float)_wave.SpawnInterval;
-                _breach.Configure(_wave.BreachInterval * _breachSlow, View.OsMaxHp * _wave.BreachMinFraction, View.OsMaxHp * _wave.BreachMaxFraction);
-            }
+            // Endless waves come from EndlessPlanner (built on stage 1-10, boss every 10 waves).
+            _wave = Endless
+                ? EndlessPlanner.Build(View.Wave)
+                : _plan.Waves[Mathf.Clamp(View.Wave - 1, 0, _plan.Waves.Count - 1)];
+            _killsNeeded = _wave.KillQuota;
+            _maxAlive = _wave.MaxAlive;
+            _spawnInterval = (float)_wave.SpawnInterval;
+            _breach.Configure(_wave.BreachInterval * _breachSlow, View.OsMaxHp * _wave.BreachMinFraction, View.OsMaxHp * _wave.BreachMaxFraction);
             View.BreachSeconds = (float)_breach.Remaining;
             _spawnTimer = 0.5f;
         }
@@ -339,7 +330,7 @@ namespace CtrlZed.UI.IdleShell
                 Speed = (boss ? 0.05f : Random.Range(0.08f, 0.13f)) * (Endless ? 1f + View.Wave * 0.01f : 1f),
                 Atk = (float)BattleBalance.EnemyAttack(boss, View.Wave, Endless, _strength),
                 Role = role,
-                Coins = (long)Mathf.Round(_plan.CoinsForKill(family, boss) * _coinMult * (Endless ? 1f + View.Wave * 0.05f : 1f)),
+                Coins = (long)Mathf.Round((Endless ? EndlessPlanner.CoinsForKill(family, boss, View.Wave) : _plan.CoinsForKill(family, boss)) * _coinMult),
             };
             if (role == EnemyRole.Shooter) SetRanged(enemy, range: 6f, interval: 1.8f, shotSpeed: 8f);
             else if (role == EnemyRole.Siege) SetRanged(enemy, range: 7.5f, interval: 2.5f, shotSpeed: 6f);
