@@ -1,6 +1,6 @@
 # CTRL-ZED — Logic Implementation Plan
 
-Scope: **game logic.** Screens are built separately (the idle shell, `Assets/UI/IdleShell`, on branch `feature/idle-ui-shell`); each phase lists the data and calls the shell reads.
+Scope: **game logic.** Screens are built separately (the idle shell, `Assets/UI/IdleShell`); each phase lists the data and calls the shell reads. Since Phase 6 both branches hold the same code and the Idle Shell is the only scene.
 Design source: `GAME_DESIGN.md` (v1), plus the decisions logged below.
 
 Last updated: 2026-12-17.
@@ -13,12 +13,12 @@ Last updated: 2026-12-17.
 |---|---|
 | 0 Stabilise | **Done** |
 | 1 Auto-battle | **Done, then superseded.** Built as a Unity battle scene; battles now run inside the idle shell and the old battle is cut off (see decision D1). |
-| 2 Economy, upgrades, saves | **Done.** Removing the old economy moves to Phase 6. |
+| 2 Economy, upgrades, saves | **Done.** |
 | 3 Campaign | **Done** (10 stages, 5 waves each). |
-| 4 OS upgrades, perks, offline earnings | **Done.** Removing the old OS EXP purchase/repair moves to Phase 6. |
+| 4 OS upgrades, perks, offline earnings | **Done.** |
 | 5 Endless | **Done.** |
 | 5b Commander profile | **Done.** Level, rank, career stats, achievements (Figma frames 11 and 13). |
-| 6 Cleanup | Not started |
+| 6 Cleanup | **Done.** Old battle, menus, economy and framework deleted; IdleShell is the only scene. |
 
 ---
 
@@ -60,9 +60,7 @@ Unity side
       ├─ GameShellModel   adapter: Profile for all meta, shell battle and patrol, ApplyRun payout
       └─ StubRunSimulation the battle and the hub patrol
 
-Old, unreachable, deleted in Phase 6
- └─ Gameplay battle scripts (GameplayManager, waves, enemies, followers/ShipAI, weapons,
-    skills, OSCore, RunRewardCollector, RunPerks), old menus, old economy
+Deleted in Phase 6: the old battle, menus, economy, DI container and service locator, StartMenu and MainMenu.
 ```
 
 Rule for new code: **pure C# for formulas and rules** so they can be unit-tested without Unity; MonoBehaviours only for things that live in a scene.
@@ -148,16 +146,15 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 
 ---
 
-## Phase 6 — Cleanup · Not started
+## Phase 6 — Cleanup · Done
 
-- Delete the old battle (D1): the Gameplay battle scripts listed under "Old, unreachable" above, and the battle-only events.
-- Delete the old menus (MainMenu level screen, shop, teams) and the old economy: `ResourceService`, `DrivesService` charging, `ExpService` (OS EXP purchase and repair), `coinsPerExp`, `healthPerCoin`, multi-team `TeamManager`, `CharacterFactory.CreateFromShop`, deployment costs.
-- Delete already-unused scripts: `GlobalTooltipUsageExamples`, `TooltipIntegrationHelper`, `SkillService`, `Weapons`, `AreaWeapon`, legacy `Enemy.cs`, the `Credits` state.
-- Move the 11 loose scripts from the root of `Assets/` into feature folders.
-- Remove the Unity Ads and In-App Purchasing packages.
-- Pick **one** way to look up services (the DI container or `ServiceLocator`) and migrate the rest.
-- Add the IdleShell scene to the build list (it isn't there yet; only StartMenu and MainMenu are).
-- Update `ARCHITECTURE_GUIDE.md` to match the code.
+- Joined the branches: `feature/idle-ui-shell` merged into `feature/phase2-3-economy-campaign`, so both hold the same code.
+- Deleted the StartMenu and MainMenu scenes and everything only they or the old battle used (about 950 files): the Gameplay battle (GameplayManager, waves, enemies, followers/ShipAI, weapons, skills, OSCore, RunRewardCollector, RunPerks), the old menus (level screen, shop, teams), the old economy (ResourceService, DrivesService, ExpService, TeamManager, CharacterFactory), the DI container, `ServiceLocator`, event buses, state machine, managers and their prefabs, the loose scripts in the root of `Assets/`, and the old ScriptableObject data in `Resources/` (Characters, Enemy, Items, Levels, Skills, StatusEffects, Weapons). `ClassRegistry` went with them.
+- `ProfileService` no longer registers in the DI container; it is reached through `ProfileService.Instance`.
+- IdleShell is now the only scene in the build list.
+- `ARCHITECTURE_GUIDE.md` rewritten to match the code.
+- Kept: `Art/` (sprites, icons, sounds, music; some are now unused), `Resources/ArenaArt`, DOTween, TextMesh Pro, the URP settings.
+- Left for later: removing the Unity Ads and In-App Purchasing packages (`Packages/manifest.json` has uncommitted changes from another session), and pruning unused art.
 
 ---
 
@@ -179,7 +176,7 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 ```
 Phase 0 ─► Phase 1 ─► Phase 2 ─┬─► Phase 3 ─► Phase 5
                                └─► Phase 4
-Phase 6 runs alongside, deleting each old system once its replacement works.
+Phase 6 (cleanup) done.
 ```
 
-Next suggested: Phase 6 (cleanup), then a balance pass on the economy (coins per run, offline share, Endless pacing).
+Next suggested: a balance pass on the economy (coins per run, offline share, XP, Endless pacing).

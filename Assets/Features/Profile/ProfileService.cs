@@ -79,7 +79,6 @@ public class ProfileService : MonoBehaviour
         Profile.Changed += OnProfileChanged;
         Profile.ImportantChanged += OnImportantChange;
         ActiveSlot = slot;
-        GameServices.Container.RegisterSingleton(this);
         Debug.Log($"[ProfileService] Loaded slot {slot}: {Profile.Coins} coins, {Profile.Drives} drives, stage {Profile.SelectedStageId}, power {Profile.Power}");
         Save();
         Changed?.Invoke();
