@@ -26,8 +26,12 @@ public enum SoundType
     Gameplay_Damage,
     Gameplay_Explosion,
     Status_Immune,
+    // Appended: the enum is serialized by index, so new entries go at the end.
+    BGM_Boss,
+    Jingle_StageClear,
+    Jingle_RunFailed,
 }
-public enum SoundCategory { UI, Coins, Team, BGM, Gameplay, Status, Effects }
+public enum SoundCategory { UI, Coins, Team, BGM, Gameplay, Status, Effects, Jingle }
 [System.Serializable]
 public struct CategorizedSound
 {

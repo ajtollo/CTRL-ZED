@@ -100,8 +100,9 @@ namespace CtrlZed.Tests.EditMode.Meta
             Assert.IsTrue(p.TryUpgrade("enforcer", CtrlZed.Logic.Economy.Stat.Attack, 1));
             Assert.AreEqual(1, important);
 
+            // A payout is important (an achievement it unlocks may raise it again; saves coalesce per frame).
             p.ApplyRun("1-1", true, 10, 100);
-            Assert.AreEqual(2, important);
+            Assert.GreaterOrEqual(important, 2);
         }
     }
 

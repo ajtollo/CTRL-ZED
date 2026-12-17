@@ -16,7 +16,7 @@ Last updated: 2026-12-17.
 | 2 Economy, upgrades, saves | **Done.** Removing the old economy moves to Phase 6. |
 | 3 Campaign | **Done** (10 stages, 5 waves each). |
 | 4 OS upgrades, perks, offline earnings | **Done.** Removing the old OS EXP purchase/repair moves to Phase 6. |
-| 5 Endless | Not started |
+| 5 Endless | **Done.** |
 | 6 Cleanup | Not started |
 
 ---
@@ -44,7 +44,7 @@ Changes to the original plan, in order. Each replaces what the plan said before.
 ```
 Shared logic (CtrlZed.Logic, pure C#, unit tested)
  ├─ Economy   GrowthCurve, UpgradeTable, Wallet, PowerCalculator, Stat
- ├─ Campaign  CampaignCatalog, CampaignRules, StagePlanner / StagePlan / WavePlan
+ ├─ Campaign  CampaignCatalog, CampaignRules, StagePlanner / StagePlan / WavePlan, EndlessPlanner
  ├─ Combat    BattleBalance, ShipTactics, EnemyTactics, ClickBoost, BreachTimer, Formation, SkillStatus
  ├─ Idle      OfflineEarningsCalculator, EndlessScaling
  ├─ Meta      GameCatalog (classes, OS curves, perks, offline config, starting coins),
@@ -124,13 +124,14 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 
 ---
 
-## Phase 5 — Endless mode · Not started
+## Phase 5 — Endless mode · Done
 
-| # | Task | Details |
+| # | Item | As built |
 |---|---|---|
-| 5.1 | **Endless wave generator** | Wave *n* from all families; kill quota, field cap and enemy strength grow with *n*; a boss every 10 waves. Pure logic next to `StagePlanner`. |
-| 5.2 | **Endless rules** | Unlocked by the 1-10 boss. Records `bestEndlessWave`; grants Drives for each new 10-wave milestone beyond the previous best. |
-| 5.3 | **Offline rate** | Best Endless wave feeds the offline earnings rate. |
+| 5.1 | **Endless waves** (`EndlessPlanner`) | Builds on stage 1-10 (family mix, base coins, recommended Power). Kill quota 5 on wave 1, +1 per wave; field cap 6 + wave/3 (max 20); spawns speed up; enemy toughness +8% per wave (`BattleBalance.WaveScale`); coins +5% per wave; a boss every 10 waves, alternating Malware and Ransomware. |
+| 5.2 | **Endless rules** (`Profile.ApplyEndlessRun`) | Unlocked by clearing 1-10. A run ends on defeat or retreat; its score is the waves cleared. A new best is saved; each new 10-wave milestone beyond the previous best pays 2 Drives. Kill coins are paid live, as in a deploy. |
+| 5.3 | **Offline rate** | The best wave adds 4 coins/min to offline earnings. |
+| 5.4 | **Shell** | Endless button opens after 1-10; results show the wave reached and NEW BEST. |
 
 ---
 
@@ -166,4 +167,4 @@ Phase 0 ─► Phase 1 ─► Phase 2 ─┬─► Phase 3 ─► Phase 5
 Phase 6 runs alongside, deleting each old system once its replacement works.
 ```
 
-Next suggested: Phase 5 (Endless), then Phase 6.
+Next suggested: Phase 6 (cleanup), then a balance pass on the economy (coins per run, offline share, Endless pacing).

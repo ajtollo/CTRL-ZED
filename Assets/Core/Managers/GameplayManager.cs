@@ -198,6 +198,7 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
 
         waveManager.PauseWave(true);
         RunSpeed.Reset();
+        PlayRunEndMusic(reason);
 
         var stageId = Stage?.StageId ?? ServiceLocator.TryGet<ILevelManager>()?.activeLevel?.levelID;
         Debug.Log($"[GameplayManager] Run ended: {reason} (stage {stageId})");
@@ -207,6 +208,17 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     }
 
     public void Retreat() => EndRun(RunEndReason.Retreat);
+
+    /// <summary>Fades the battle music out and, for a clear or a loss, plays the matching jingle.</summary>
+    private void PlayRunEndMusic(RunEndReason reason)
+    {
+        if (soundService == null) return;
+        soundService.FadeOut(SoundCategory.BGM, 0.6f).Forget();
+        if (reason == RunEndReason.Victory)
+            soundService.Play(SoundCategory.Jingle, SoundType.Jingle_StageClear, 0.9f);
+        else if (reason == RunEndReason.Defeat)
+            soundService.Play(SoundCategory.Jingle, SoundType.Jingle_RunFailed, 0.9f);
+    }
 
     /// <summary>Called by the Start state: begins the next wave after a short pause.</summary>
     public void QueueAutoStart() => AutoStartAsync().Forget();
@@ -269,7 +281,7 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
         // Background still comes from the authored level assets while they exist.
         var currentLevel = ServiceLocator.Get<ILevelManager>().activeLevel;
         if (currentLevel != null) parallaxBackground.SetupParallaxLayerMaterial(currentLevel.background);
-        soundService.Play(SoundCategory.BGM, SoundType.BGM_Gameplay1, 0.5f);
+        soundService.Play(SoundCategory.BGM, Stage.IsBoss ? SoundType.BGM_Boss : SoundType.BGM_Gameplay1, 0.6f);
 
         // Auto-battle: the OS core (full HP each run); clicks boost fire rate.
         LastRunEndReason = null;

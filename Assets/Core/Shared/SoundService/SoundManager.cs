@@ -6,25 +6,38 @@ public class SoundManager : MonoBehaviour, ISoundService
 {
     [SerializeField] private List<CategorizedSound> soundEntries = new List<CategorizedSound>();
 
+    [Header("Music")]
+    [Tooltip("Seconds a new music track takes to fade in.")]
+    [SerializeField] private float musicFadeIn = 1.2f;
+
     private Dictionary<SoundCategory, Dictionary<SoundType, AudioClip>> categoryMap;
     private Dictionary<SoundCategory, AudioSource> categorySources;
     private Dictionary<SoundCategory, float> categoryVolumes;
+    // Volume asked for by the last Play/PlayLoop call, before the category volume is applied.
+    private Dictionary<SoundCategory, float> playVolumes;
+    // Bumped whenever a fade starts or a source is restarted, so older fades stop touching it.
+    private Dictionary<SoundCategory, int> fadeTokens;
 
     public void Initialize()
     {
         categorySources = new Dictionary<SoundCategory, AudioSource>();
         categoryVolumes = new Dictionary<SoundCategory, float>();
+        playVolumes = new Dictionary<SoundCategory, float>();
+        fadeTokens = new Dictionary<SoundCategory, int>();
 
         foreach (SoundCategory category in System.Enum.GetValues(typeof(SoundCategory)))
         {
             var source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
+            source.spatialBlend = 0f; // music and UI sounds are 2D
 
             if (category == SoundCategory.BGM)
                 source.loop = true;
 
             categorySources[category] = source;
             categoryVolumes[category] = 1f;
+            playVolumes[category] = 1f;
+            fadeTokens[category] = 0;
         }
 
         BuildSoundMaps();
@@ -72,21 +85,81 @@ public class SoundManager : MonoBehaviour, ISoundService
         return null;
     }
 
+    private float TargetVolume(SoundCategory category) => playVolumes[category] * categoryVolumes[category];
+
+    private int NextFadeToken(SoundCategory category) => ++fadeTokens[category];
+
+    /// <summary>
+    /// Starts a music track. The same track already playing keeps going (only its volume changes),
+    /// so moving between screens that share a track never restarts it. A new track fades in.
+    /// </summary>
+    private void PlayMusic(SoundCategory category, AudioClip clip, float volume)
+    {
+        var source = GetSource(category);
+        if (source == null) return;
+
+        playVolumes[category] = volume;
+
+        if (source.isPlaying && source.clip == clip)
+        {
+            FadeTo(category, TargetVolume(category), 0.5f).Forget();
+            return;
+        }
+
+        NextFadeToken(category);
+        source.clip = clip;
+        source.loop = true;
+        source.volume = 0f;
+        source.Play();
+        FadeTo(category, TargetVolume(category), musicFadeIn).Forget();
+    }
+
+    /// <summary>Fades a category's source to a volume. Returns false if a newer fade or track took over.</summary>
+    private async UniTask<bool> FadeTo(SoundCategory category, float target, float duration)
+    {
+        var source = GetSource(category);
+        if (source == null) return false;
+
+        int token = NextFadeToken(category);
+        float start = source.volume;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            // Unscaled time: fades keep working while the game is paused (timeScale 0).
+            elapsed += Time.unscaledDeltaTime;
+            await UniTask.Yield(PlayerLoopTiming.Update);
+            if (source == null || fadeTokens[category] != token) return false;
+            source.volume = Mathf.Lerp(start, target, elapsed / duration);
+        }
+
+        source.volume = target;
+        return true;
+    }
+
     #region ISoundService Implementation
 
     public void Play(SoundCategory category, SoundType type, float volume = 1f)
     {
         if (!TryGetClip(category, type, out var clip)) return;
 
+        if (category == SoundCategory.BGM)
+        {
+            PlayMusic(category, clip, volume);
+            return;
+        }
+
         var source = GetSource(category);
         if (source == null) return;
 
-        // One-shot for SFX, full control for BGM/Status
-        if (category == SoundCategory.BGM || category == SoundCategory.Status)
+        // One-shot for SFX and jingles, full control for Status
+        if (category == SoundCategory.Status)
         {
+            NextFadeToken(category);
+            playVolumes[category] = volume;
             source.clip = clip;
-            source.loop = (category == SoundCategory.BGM); // BGM should loop
-            source.volume = volume * categoryVolumes[category];
+            source.loop = false;
+            source.volume = TargetVolume(category);
             source.Play();
         }
         else
@@ -99,12 +172,20 @@ public class SoundManager : MonoBehaviour, ISoundService
     {
         if (!TryGetClip(category, type, out var clip)) return;
 
+        if (category == SoundCategory.BGM)
+        {
+            PlayMusic(category, clip, volume);
+            return;
+        }
+
         var source = GetSource(category);
         if (source == null) return;
 
+        NextFadeToken(category);
+        playVolumes[category] = volume;
         source.clip = clip;
         source.loop = true;
-        source.volume = volume * categoryVolumes[category];
+        source.volume = TargetVolume(category);
         source.Play();
     }
 
@@ -113,6 +194,7 @@ public class SoundManager : MonoBehaviour, ISoundService
         var source = GetSource(category);
         if (source == null) return;
 
+        NextFadeToken(category);
         source.Stop();
         source.clip = null;
     }
@@ -148,10 +230,11 @@ public class SoundManager : MonoBehaviour, ISoundService
     {
         categoryVolumes[category] = Mathf.Clamp01(volume);
 
-        // Update currently playing source
+        // Update the playing source, keeping the volume its track was started with
         if (categorySources.TryGetValue(category, out var source) && source.isPlaying)
         {
-            source.volume = volume;
+            NextFadeToken(category);
+            source.volume = TargetVolume(category);
         }
     }
 
@@ -165,18 +248,12 @@ public class SoundManager : MonoBehaviour, ISoundService
         var source = GetSource(category);
         if (source == null || !source.isPlaying) return;
 
-        float startVolume = source.volume;
-        float elapsed = 0f;
-
-        while (elapsed < duration)
+        // Stop only if no newer track or fade took over while this one ran
+        if (await FadeTo(category, 0f, duration))
         {
-            elapsed += Time.deltaTime;
-            source.volume = Mathf.Lerp(startVolume, 0f, elapsed / duration);
-            await UniTask.Yield();
+            source.Stop();
+            source.clip = null;
         }
-
-        source.Stop();
-        source.volume = startVolume; // Reset for next play
     }
 
     public async UniTask PlayForDuration(SoundCategory category, SoundType type, float duration, float volume = 1f)
