@@ -158,6 +158,16 @@ namespace CtrlZed.Logic.Meta
             return true;
         }
 
+        /// <summary>Shows every first-visit intro again (Settings › Gameplay › Tutorial hints › replay). Returns how many were reset.</summary>
+        public int ResetIntros()
+        {
+            int count = Data.introsSeen?.Count ?? 0;
+            if (count == 0) return 0;
+            Data.introsSeen.Clear();
+            RaiseChanged();
+            return count;
+        }
+
         public void CompleteTutorial()
         {
             if (Data.tutorialDone) return;
