@@ -146,7 +146,12 @@
 
         <ui:VisualElement name="overlayLayer" class="overlay-layer" picking-mode="Ignore">
             <ui:VisualElement name="coach" class="coach hidden" picking-mode="Ignore">
-                <ui:VisualElement class="coach-dim" picking-mode="Ignore" />
+                <!-- Spotlight: four dim panels around the highlighted control. They catch every click
+                     and hover outside it, so only the coach target and the bubble can be used. -->
+                <ui:VisualElement name="coachBlockTop" class="coach-block" />
+                <ui:VisualElement name="coachBlockBottom" class="coach-block" />
+                <ui:VisualElement name="coachBlockLeft" class="coach-block" />
+                <ui:VisualElement name="coachBlockRight" class="coach-block" />
                 <ui:VisualElement name="coachBubble" class="panel coach-bubble">
                     <ui:VisualElement class="portrait pilot--analyst" />
                     <ui:VisualElement class="coach-bubble__body">

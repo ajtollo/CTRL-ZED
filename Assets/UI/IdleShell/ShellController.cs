@@ -62,6 +62,8 @@ namespace CtrlZed.UI.IdleShell
         private int _runSpeed = 1;
         // coach
         private VisualElement _coach, _coachBubble, _coachTarget;
+        private VisualElement[] _coachBlocks;   // top, bottom, left, right
+        private IVisualElementScheduledItem _coachFollow;
         private Label _coachText, _coachStep;
         private Button _coachNext;
         private int _coachStepIndex = -1;
@@ -166,7 +168,7 @@ namespace CtrlZed.UI.IdleShell
                 Model = _model,
                 Overlay = overlay,
                 ToastLayer = Ui.Q<VisualElement>(_root, "toastLayer"),
-                Tooltip = Ui.Q<VisualElement>(_root, "tooltip"),
+                Tooltip = IgnorePointer(Ui.Q<VisualElement>(_root, "tooltip")),
                 TooltipTitle = Ui.Q<Label>(_root, "tooltipTitle"),
                 TooltipPower = Ui.Q<Label>(_root, "tooltipPower"),
                 TooltipBody = Ui.Q<Label>(_root, "tooltipBody"),
@@ -233,6 +235,16 @@ namespace CtrlZed.UI.IdleShell
             _coachText = Ui.Q<Label>(_root, "coachText");
             _coachStep = Ui.Q<Label>(_root, "coachStep");
             _coachNext = Ui.Q<Button>(_root, "coachNext");
+            _coachBlocks = new[]
+            {
+                Ui.Q<VisualElement>(_root, "coachBlockTop"),
+                Ui.Q<VisualElement>(_root, "coachBlockBottom"),
+                Ui.Q<VisualElement>(_root, "coachBlockLeft"),
+                Ui.Q<VisualElement>(_root, "coachBlockRight"),
+            };
+            // The blockers swallow clicks; they also hide any open tooltip when the pointer reaches them.
+            foreach (VisualElement b in _coachBlocks) b.RegisterCallback<PointerEnterEvent>(_ => _ctx.HideTooltip());
+            _coachFollow = _root.schedule.Execute(() => { if (_coachTarget != null) { PlaceCoachBlockers(); } }).Every(100);
             _coachNext.clicked += () => { if (_coachStepIndex == 1) SetCoachStep(2); };
             Ui.Q<Button>(_root, "coachSkip").clicked += EndCoach;
 
@@ -311,6 +323,11 @@ namespace CtrlZed.UI.IdleShell
 
                 case Mode.Hub when WelcomeOpen:
                     if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)) CollectOffline();
+                    break;
+
+                case Mode.Hub when _coachStepIndex >= 0:
+                    // Onboarding: only the highlighted action works (Space = DEPLOY on the last step).
+                    if (_coachStepIndex == 2 && Input.GetKeyDown(KeyCode.Space)) Deploy();
                     break;
 
                 case Mode.Hub:
@@ -862,7 +879,9 @@ namespace CtrlZed.UI.IdleShell
             }
             _coachTarget.AddToClassList("coach-target");
             UiTween.Pulse(_coachTarget, 0.03f, 1.0f);
-            _root.schedule.Execute(PlaceCoachBubble).StartingIn(30);
+            _ctx.HideTooltip();
+            PlaceCoachBlockers();
+            _root.schedule.Execute(() => { PlaceCoachBubble(); PlaceCoachBlockers(); }).StartingIn(30);
             UiTween.Pop(_coachBubble, 0f, 0.85f, 0.35f);
         }
 
@@ -888,6 +907,43 @@ namespace CtrlZed.UI.IdleShell
             }
             _coachBubble.style.left = Mathf.Max(16f, x);
             _coachBubble.style.top = Mathf.Max(16f, y);
+        }
+
+        /// <summary>
+        /// Lays the four spotlight panels around the coach target, leaving a hole over it, so the
+        /// rest of the screen can't be clicked or hovered during onboarding.
+        /// </summary>
+        private void PlaceCoachBlockers()
+        {
+            if (_coachTarget == null || _coachBlocks == null) return;
+            VisualElement coach = _coach;
+            float W = coach.resolvedStyle.width, H = coach.resolvedStyle.height;
+            if (float.IsNaN(W) || W <= 0f) return;
+            Rect r = _coachTarget.worldBound;
+            const float pad = 6f;
+            Vector2 tl = coach.WorldToLocal(new Vector2(r.xMin - pad, r.yMin - pad));
+            Vector2 br = coach.WorldToLocal(new Vector2(r.xMax + pad, r.yMax + pad));
+            float x0 = Mathf.Clamp(tl.x, 0f, W), y0 = Mathf.Clamp(tl.y, 0f, H);
+            float x1 = Mathf.Clamp(br.x, 0f, W), y1 = Mathf.Clamp(br.y, 0f, H);
+            SetBlock(_coachBlocks[0], 0f, 0f, W, y0);              // top
+            SetBlock(_coachBlocks[1], 0f, y1, W, H - y1);          // bottom
+            SetBlock(_coachBlocks[2], 0f, y0, x0, y1 - y0);        // left
+            SetBlock(_coachBlocks[3], x1, y0, W - x1, y1 - y0);    // right
+        }
+
+        private static void SetBlock(VisualElement b, float x, float y, float w, float h)
+        {
+            b.style.left = x;
+            b.style.top = y;
+            b.style.width = Mathf.Max(0f, w);
+            b.style.height = Mathf.Max(0f, h);
+        }
+
+        /// <summary>Makes an element and everything inside it ignore the pointer (for overlays like the tooltip).</summary>
+        private static VisualElement IgnorePointer(VisualElement e)
+        {
+            e.Query<VisualElement>().ForEach(x => x.pickingMode = PickingMode.Ignore);
+            return e;
         }
 
         private void ClearCoachTarget()
