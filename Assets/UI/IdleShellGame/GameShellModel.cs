@@ -1,0 +1,556 @@
+using System;
+using System.Collections.Generic;
+using CtrlZed.Logic.Campaign;
+using CtrlZed.Logic.Combat;
+using CtrlZed.Logic.Economy;
+using CtrlZed.Logic.Idle;
+using CtrlZed.Logic.Meta;
+using CtrlZed.Logic.Save;
+using CtrlZed.UI.IdleShell;
+using UnityEngine;
+using ShellRunEnd = CtrlZed.UI.IdleShell.RunEndReason;
+
+/// <summary>
+/// The idle shell running on the real game instead of <see cref="StubShellModel"/>.
+///  - Saves and every meta value come from <see cref="ProfileService"/> / <see cref="Profile"/>
+///    (shell slots 0..2 are the game's slots 1..3): coins, Drives, upgrades, OS, perks, squad, orders,
+///    campaign, best times, offline earnings, onboarding flags.
+///  - Battles run inside the shell (the same battle as the stand-in, built from the profile's stats,
+///    orders and perks). A finished run is paid out with <see cref="Profile.ApplyRun"/>.
+///  - Hub patrol also runs in the shell. The game has no patrol stage yet, so the choice is kept in
+///    PlayerPrefs per slot (default: the furthest cleared stage).
+///  - Not in the game yet, so empty / zero here: skill upgrades, leader movement mode, Endless.
+/// </summary>
+public sealed class GameShellModel : IShellModel, IRunSimHost
+{
+    private const int SlotCount = ProfileService.SlotCount;
+    private static readonly Stat[] Stats = { Stat.Attack, Stat.Health, Stat.Defense, Stat.FireRate };
+
+    public event Action Changed;
+    public event Action<RunResult> RunEnded;
+
+    private const string PatrolKey = "CtrlZed.IdleShell.Game.PatrolStage.Slot";
+
+    private int _slot = -1;
+    private StubRunSimulation _run;
+    private StubRunSimulation _patrol;
+    private float _idleAccumulator;
+    private float _payoutTimer;
+
+    private static ProfileService Service => ProfileService.Instance;
+    private Profile P => _slot >= 0 ? Service.Profile : null;
+
+    // ------------------------------------------------------------------ slots
+
+    public int ActiveSlot => _slot;
+
+    public IReadOnlyList<SaveSlotView> GetSaveSlots()
+    {
+        var list = new List<SaveSlotView>(SlotCount);
+        for (int i = 0; i < SlotCount; i++)
+        {
+            SaveDataV2 data = Service.PeekSlot(i + 1);
+            if (data == null)
+            {
+                list.Add(new SaveSlotView { Index = i, IsEmpty = true, StageLabel = "NEW GAME", LastPlayed = "Empty slot" });
+                continue;
+            }
+            var rules = new CampaignRules(Service.Catalog.Campaign, data.clearedStageIds);
+            StageInfo next = rules.GetNextStage();
+            list.Add(new SaveSlotView
+            {
+                Index = i,
+                IsEmpty = false,
+                StageLabel = next != null ? $"CAMPAIGN · {next.Id}" : "CAMPAIGN CLEARED",
+                Power = Profile.ComputePower(Service.Catalog, data),
+                LastPlayed = StubShellModel.Ago(data.LastSaveUtc()),
+            });
+        }
+        return list;
+    }
+
+    public void LoadSlot(int index)
+    {
+        if (index < 0 || index >= SlotCount) throw new ArgumentOutOfRangeException(nameof(index));
+        Service.Changed -= OnProfileChanged;
+        // Coming back from a battle the slot is still loaded: keep it (reloading would re-read the file).
+        if (Service.ActiveSlot != index + 1 || !Service.IsLoaded) Service.LoadSlot(index + 1);
+        _slot = index;
+        _run = null;
+        _patrol = null;
+        _idleAccumulator = 0f;
+        Service.Changed += OnProfileChanged;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Saves and leaves the slot. The profile stays loaded in ProfileService: a battle may need it.</summary>
+    public void SaveAndUnload()
+    {
+        if (_slot < 0) return;
+        if (_run != null) FinishRun(ShellRunEnd.Retreat, notify: false);
+        _patrol = null;
+        Service.Save();
+        Service.Changed -= OnProfileChanged;
+        _slot = -1;
+    }
+
+    public bool IsFirstTime => P != null && P.IsFirstTime;
+    public void CompleteTutorial() => P?.CompleteTutorial();
+    public bool IsIntroSeen(string introId) => P != null && P.HasSeenIntro(introId);
+    public void MarkIntroSeen(string introId) => P?.MarkIntroSeen(introId);
+
+    public OfflineView PendingOfflineEarnings
+    {
+        get
+        {
+            Profile p = P;
+            if (p?.PendingOffline is not OfflineEarningsResult r) return null;
+            return new OfflineView
+            {
+                Coins = r.Coins,
+                Away = r.AwayTime,
+                Cap = Service.Catalog.Offline.MaxDuration,
+                CoinsPerMinute = r.CoinsPerMinute,
+                WasCapped = r.WasCapped,
+            };
+        }
+    }
+
+    public void CollectOfflineEarnings() => P?.CollectOfflineEarnings();
+
+    // ------------------------------------------------------------------ wallet / power
+
+    public long Coins => P?.Coins ?? 0;
+    public long Drives => P?.Drives ?? 0;
+    public long Power => P?.Power ?? 0;
+    public double IdleCoinsPerMinute => PatrolStageInfo() != null ? P.OfflineCoinsPerMinute : 0;
+
+    // ------------------------------------------------------------------ squad & upgrades
+
+    private static string Id(ShipClass c) => StubCatalog.Get(c).Id;
+    private static int Amount(BuyAmount a) => a == BuyAmount.Max ? Profile.BuyMax : (int)a;
+
+    public IReadOnlyList<ClassView> GetClasses()
+    {
+        var list = new List<ClassView>(4);
+        foreach (StubCatalog.ClassDef def in StubCatalog.Classes)
+        {
+            Profile p = P;
+            int cost = p?.UnlockCost(def.Id) ?? def.UnlockDrives;
+            list.Add(new ClassView
+            {
+                Class = def.Class,
+                Name = Service.Catalog.GetClass(def.Id)?.Name.ToUpperInvariant() ?? def.Name,
+                Role = def.Role,
+                Unlocked = p != null && p.IsUnlocked(def.Id),
+                IsLeader = p != null && p.Leader == def.Id,
+                UnlockCostDrives = cost,
+                CanAffordUnlock = p != null && cost > 0 && p.Drives >= cost,
+                SkillNames = def.Skills,
+                Stance = p?.GetStance(def.Id) ?? ShipTactics.DefaultOrders(def.Id).stance,
+                Priority = p?.GetPriority(def.Id) ?? ShipTactics.DefaultOrders(def.Id).priority,
+            });
+        }
+        return list;
+    }
+
+    public IReadOnlyList<StatView> GetStats(ShipClass shipClass, BuyAmount amount)
+    {
+        var list = new List<StatView>(4);
+        Profile p = P;
+        if (p == null) return list;
+        string id = Id(shipClass);
+        bool unlocked = p.IsUnlocked(id);
+        foreach (Stat stat in Stats)
+        {
+            var q = p.QuoteUpgrade(id, stat, Amount(amount));
+            list.Add(new StatView
+            {
+                Stat = stat,
+                Name = StubShellModel.StatName(stat),
+                Level = p.GetLevel(id, stat),
+                Current = StubShellModel.FormatStat(stat, q.CurrentValue),
+                Next = StubShellModel.FormatStat(stat, q.NewValue),
+                Count = q.Levels,
+                Cost = q.Cost,
+                Affordable = unlocked && q.Affordable,
+                PowerGain = q.PowerGain,
+                Effect = StubShellModel.StatEffect(stat, q.NewValue - q.CurrentValue),
+            });
+        }
+        return list;
+    }
+
+    /// <summary>Skill upgrades don't exist in the game yet: names and rules only, nothing to buy.</summary>
+    public IReadOnlyList<SkillView> GetSkills(ShipClass shipClass)
+    {
+        StubCatalog.ClassDef def = StubCatalog.Get(shipClass);
+        var list = new List<SkillView>(def.Skills.Length);
+        for (int i = 0; i < def.Skills.Length; i++)
+            list.Add(new SkillView { Name = def.Skills[i], Rule = def.SkillRules[i], Level = 0, NextCostDrives = 0, Affordable = false });
+        return list;
+    }
+
+    public bool TryUpgradeStat(ShipClass shipClass, Stat stat, BuyAmount amount) => P != null && P.TryUpgrade(Id(shipClass), stat, Amount(amount));
+    public bool TryUpgradeSkill(ShipClass shipClass, int skillIndex) => false;
+    public bool TryUnlockClass(ShipClass shipClass) => P != null && P.TryUnlockClass(Id(shipClass));
+    public void SetLeader(ShipClass shipClass) => P?.SetLeader(Id(shipClass));
+
+    /// <summary>Leader movement modes were replaced by per-ship orders; nothing to store.</summary>
+    public LeaderMode LeaderMode { get => LeaderMode.CircleOs; set { } }
+
+    public void SetStance(ShipClass shipClass, ShipStance stance) => P?.SetStance(Id(shipClass), stance);
+    public void SetPriority(ShipClass shipClass, TargetPriority priority) => P?.SetPriority(Id(shipClass), priority);
+
+    public IReadOnlyList<BestBuyView> GetBestBuys(int count)
+    {
+        var all = new List<BestBuyView>();
+        Profile p = P;
+        if (p == null) return all;
+        foreach (StubCatalog.ClassDef def in StubCatalog.Classes)
+        {
+            if (!p.IsUnlocked(def.Id)) continue;
+            foreach (Stat stat in Stats)
+            {
+                var q = p.QuoteUpgrade(def.Id, stat, 1);
+                all.Add(new BestBuyView
+                {
+                    Class = def.Class,
+                    Stat = stat,
+                    Label = $"{def.Name} {StubShellModel.StatName(stat)}",
+                    Cost = q.Cost,
+                    PowerGain = q.PowerGain,
+                    Affordable = q.Affordable,
+                });
+            }
+        }
+        all.Sort((a, b) =>
+        {
+            if (a.Affordable != b.Affordable) return a.Affordable ? -1 : 1;
+            double ra = a.PowerGain / (double)Math.Max(1, a.Cost);
+            double rb = b.PowerGain / (double)Math.Max(1, b.Cost);
+            return rb.CompareTo(ra);
+        });
+        if (all.Count > count) all.RemoveRange(count, all.Count - count);
+        return all;
+    }
+
+    // ------------------------------------------------------------------ OS
+
+    public long OsMaxHp => (long)Math.Round(P?.OsMaxHealth ?? 0);
+
+    public IReadOnlyList<OsStatView> GetOsStats(BuyAmount amount)
+    {
+        var list = new List<OsStatView>(2);
+        Profile p = P;
+        if (p == null) return list;
+        foreach (OsStat stat in new[] { OsStat.MaxHp, OsStat.Regen })
+        {
+            OsUpgrade os = stat == OsStat.MaxHp ? OsUpgrade.Health : OsUpgrade.Regen;
+            var q = p.QuoteOs(os, Amount(amount));
+            bool hp = stat == OsStat.MaxHp;
+            double delta = q.NewValue - q.CurrentValue;
+            list.Add(new OsStatView
+            {
+                Stat = stat,
+                Name = hp ? "MAX HP" : "HP REGEN",
+                Level = p.GetOsLevel(os),
+                Current = hp ? Fmt.Number((long)q.CurrentValue) : $"{q.CurrentValue:0.0}/s",
+                Next = hp ? Fmt.Number((long)q.NewValue) : $"{q.NewValue:0.0}/s",
+                Count = q.Levels,
+                Cost = q.Cost,
+                Affordable = q.Affordable,
+                PowerGain = q.PowerGain,
+                Effect = hp ? $"+{delta:0} core HP. Breaches and leaks hit the core." : $"+{delta:0.0} HP per second during runs.",
+            });
+        }
+        return list;
+    }
+
+    public bool TryUpgradeOs(OsStat stat, BuyAmount amount) =>
+        P != null && P.TryUpgradeOs(stat == OsStat.MaxHp ? OsUpgrade.Health : OsUpgrade.Regen, Amount(amount));
+
+    public IReadOnlyList<PerkView> GetPerks()
+    {
+        var list = new List<PerkView>();
+        Profile p = P;
+        if (p == null) return list;
+        foreach (PerkDef perk in p.Perks)
+        {
+            bool available = p.IsPerkAvailable(perk.Id);
+            list.Add(new PerkView
+            {
+                Id = perk.Id,
+                Name = perk.Name,
+                Description = available ? perk.Description : $"Clear stage {RequiredLabel(p, perk)} to unlock",
+                Unlocked = p.IsPerkUnlocked(perk.Id),
+                Available = available,
+                CostDrives = perk.CostDrives,
+                Affordable = available && p.Drives >= perk.CostDrives,
+            });
+        }
+        return list;
+    }
+
+    /// <summary>A perk needs its stage unlocked, i.e. the stage before it cleared.</summary>
+    private static string RequiredLabel(Profile p, PerkDef perk)
+    {
+        IReadOnlyList<StageInfo> stages = p.Campaign.Stages;
+        for (int i = 1; i < stages.Count; i++)
+            if (stages[i].Id == perk.RequiredStageId) return stages[i - 1].Id;
+        return perk.RequiredStageId;
+    }
+
+    public bool TryUnlockPerk(string perkId) => P != null && P.TryUnlockPerk(perkId);
+
+    // ------------------------------------------------------------------ campaign
+
+    public IReadOnlyList<SectorView> GetCampaign()
+    {
+        var list = new List<SectorView>();
+        Profile p = P;
+        if (p == null) return list;
+        foreach (SectorInfo info in p.Campaign.Sectors)
+        {
+            StubCatalog.SectorDef def = StubCatalog.GetSector(info.Id);
+            var view = new SectorView
+            {
+                Id = info.Id,
+                Name = def?.Name ?? info.Id,
+                EnemyName = def?.EnemyName ?? "",
+                EnemyClass = def?.EnemyClass ?? "botnet",
+                Unlocked = p.Campaign.IsSectorUnlocked(info.Id),
+            };
+            foreach (StageInfo stage in info.Stages) view.Stages.Add(ToView(p, stage));
+            list.Add(view);
+        }
+        return list;
+    }
+
+    public StageView SelectedStage
+    {
+        get
+        {
+            Profile p = P;
+            if (p == null) return null;
+            string id = p.SelectedStageId;
+            if (string.IsNullOrEmpty(id) || !p.Campaign.HasStage(id))
+                id = (p.Campaign.GetNextStage() ?? p.Campaign.Stages[p.Campaign.Stages.Count - 1]).Id;
+            return ToView(p, p.Campaign.GetStage(id));
+        }
+    }
+
+    public void SelectStage(string stageId) => P?.SelectStage(stageId);
+
+    public bool IsEndlessUnlocked => false;     // Endless is Phase 5
+
+    private StageView ToView(Profile p, StageInfo stage) => new StageView
+    {
+        Id = stage.Id,
+        Label = stage.Id,
+        SectorId = stage.SectorId,
+        IsBoss = stage.IsBoss,
+        Cleared = p.Campaign.IsStageCleared(stage.Id),
+        Unlocked = p.Campaign.IsStageUnlocked(stage.Id),
+        IsSelected = stage.Id == p.SelectedStageId,
+        IsPatrol = stage.Id == PatrolStageIdFor(p),
+        RecommendedPower = stage.RecommendedPower,
+        FirstClearDrives = p.Campaign.IsStageCleared(stage.Id) ? 0 : stage.FirstClearDrives,
+        ParSeconds = p.ParSeconds(stage.Id),
+        BestSeconds = p.BestSeconds(stage.Id),
+    };
+
+    // ------------------------------------------------------------------ patrol (kept by the shell)
+
+    /// <summary>The stage the squad patrols in the hub: the player's pick, else the furthest cleared stage.</summary>
+    private string PatrolStageIdFor(Profile p)
+    {
+        if (p == null || _slot < 0) return null;
+        string id = PlayerPrefs.GetString(PatrolKey + _slot, "");
+        if (!string.IsNullOrEmpty(id) && p.Campaign.HasStage(id) && p.Campaign.IsStageCleared(id)) return id;
+        return p.Campaign.GetFurthestClearedStage()?.Id;
+    }
+
+    private StageInfo PatrolStageInfo()
+    {
+        Profile p = P;
+        string id = PatrolStageIdFor(p);
+        return id == null ? null : p.Campaign.GetStage(id);
+    }
+
+    public StageView PatrolStage
+    {
+        get
+        {
+            StageInfo stage = PatrolStageInfo();
+            return stage == null ? null : ToView(P, stage);
+        }
+    }
+
+    public bool SetPatrolStage(string stageId)
+    {
+        Profile p = P;
+        if (p == null || !p.Campaign.HasStage(stageId) || !p.Campaign.IsStageCleared(stageId)) return false;
+        if (PatrolStageIdFor(p) == stageId) return true;
+        PlayerPrefs.SetString(PatrolKey + _slot, stageId);
+        PlayerPrefs.Save();
+        _patrol = null;
+        Changed?.Invoke();
+        return true;
+    }
+
+    public RunView Patrol => _run == null ? _patrol?.View : null;
+    public int BestEndlessWave => P?.Data.bestEndlessWave ?? 0;
+
+    // ------------------------------------------------------------------ run
+
+    public bool IsRunning => _run != null;
+    public RunView Run => _run?.View;
+
+    public void StartRun()
+    {
+        Profile p = P;
+        if (p == null || _run != null) return;
+        StageView sel = SelectedStage;
+        if (sel == null || !sel.Unlocked) return;
+        _patrol = null;
+        StageInfo stage = p.Campaign.GetStage(sel.Id);
+        _run = new StubRunSimulation(this, stage, StubCatalog.StageLabel(stage), endless: false);
+        Changed?.Invoke();
+    }
+
+    public void StartEndless() { }              // Endless isn't in the game yet
+
+    public void SetRunSpeed(int speed)
+    {
+        if (_run != null) _run.View.Speed = Mathf.Clamp(speed, 1, 3);
+    }
+
+    public void Retreat()
+    {
+        if (_run != null) FinishRun(ShellRunEnd.Retreat, notify: true);
+    }
+
+    public void Tick(float deltaTime, List<RunFx> fx)
+    {
+        if (P == null) return;
+        if (_run == null)
+        {
+            TickPatrol(deltaTime, fx);
+            return;
+        }
+        ShellRunEnd? end = _run.Tick(deltaTime * _run.View.Speed, fx);
+        if (end.HasValue) FinishRun(end.Value, notify: true);
+    }
+
+    /// <summary>
+    /// Hub patrol: the cleared stage on a loop. Coins accrue at the game's idle rate (the same rate as
+    /// offline earnings) and are paid on patrol kills. If the patrol is overrun it restarts; nothing is lost.
+    /// </summary>
+    private void TickPatrol(float dt, List<RunFx> fx)
+    {
+        StageInfo stage = PatrolStageInfo();
+        if (stage == null) { _patrol = null; return; }
+        if (_patrol == null || _patrol.Stage.Id != stage.Id) StartPatrol(stage, 0);
+
+        double perSecond = IdleCoinsPerMinute / 60.0;
+        if (perSecond > 0) _idleAccumulator += (float)(perSecond * dt);
+
+        int first = fx.Count;
+        ShellRunEnd? end = _patrol.Tick(dt, fx);
+        long paid = 0;
+        for (int i = first; i < fx.Count; i++)
+        {
+            if (fx[i].Type != RunFx.Kind.EnemyKilled) continue;
+            RunFx f = fx[i];
+            f.Amount = (long)_idleAccumulator;
+            _idleAccumulator -= f.Amount;
+            paid += f.Amount;
+            fx[i] = f;
+        }
+        _payoutTimer = paid > 0 ? 0f : _payoutTimer + dt;
+        if (_payoutTimer >= 6f && _idleAccumulator >= 1f)
+        {
+            long coins = (long)_idleAccumulator;
+            _idleAccumulator -= coins;
+            paid += coins;
+            _payoutTimer = 0f;
+            fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = 0f, Y = -0.25f, Amount = coins });
+        }
+        if (paid > 0) P.Wallet.AddCoins(paid);
+
+        if (end == ShellRunEnd.Defeat)
+        {
+            int resets = _patrol.View.PatrolResets + 1;
+            fx.Add(new RunFx { Type = RunFx.Kind.PatrolReset, Text = StubCatalog.StageLabel(stage), Amount = resets });
+            StartPatrol(stage, resets);
+        }
+    }
+
+    private void StartPatrol(StageInfo stage, int resets)
+    {
+        _patrol = new StubRunSimulation(this, stage, StubCatalog.StageLabel(stage), endless: false, patrol: true);
+        _patrol.View.PatrolResets = resets;
+        _payoutTimer = 0f;
+    }
+
+    /// <summary>Pays the run out through the game's profile (coins, first-clear Drives, best time, next stage).</summary>
+    private void FinishRun(ShellRunEnd reason, bool notify)
+    {
+        StubRunSimulation run = _run;
+        _run = null;
+        Profile p = P;
+        RunView view = run.View;
+        string previousPatrol = PatrolStageIdFor(p);
+
+        RunRewards r = p.ApplyRun(run.Stage.Id, reason == ShellRunEnd.Victory, view.CoinsEarned, view.Seconds);
+
+        var result = new RunResult
+        {
+            Reason = reason,
+            StageId = run.Stage.Id,
+            StageLabel = $"STAGE {view.StageLabel}",
+            Coins = r.Coins,
+            Drives = r.Drives,
+            FirstClear = r.FirstClear,
+            UnlockedEndless = false,            // Endless isn't playable yet
+            Power = p.Power,
+            Seconds = view.Seconds,
+            ParSeconds = view.ParSeconds,
+            PreviousBestSeconds = r.PreviousBestSeconds,
+            NewBestTime = r.NewBestTime,
+        };
+        // A new furthest clear becomes the patrol stage ("cleared 1-2 → now patrolling 1-2").
+        if (r.FirstClear)
+        {
+            PlayerPrefs.DeleteKey(PatrolKey + _slot);
+            string patrol = PatrolStageIdFor(p);
+            if (patrol != previousPatrol && patrol == run.Stage.Id) result.NewPatrolStageLabel = StubCatalog.StageLabel(run.Stage);
+        }
+        StageView goal = SelectedStage;
+        result.NextRecommendedPower = goal?.RecommendedPower ?? 0;
+        result.NextStageLabel = goal?.Label ?? run.Stage.Id;
+
+        Service.Save();
+        Changed?.Invoke();
+        if (notify) RunEnded?.Invoke(result);
+    }
+
+    // ------------------------------------------------------------------ IRunSimHost
+
+    bool IRunSimHost.HasPerk(string perkId) => P != null && P.IsPerkUnlocked(perkId);
+    bool IRunSimHost.IsUnlocked(ShipClass shipClass) => P != null && P.IsUnlocked(Id(shipClass));
+    ShipStats IRunSimHost.GetShipStats(ShipClass shipClass) => P.GetShipStats(Id(shipClass));
+    ShipStats IRunSimHost.GetBaseShipStats(ShipClass shipClass)
+    {
+        string id = Id(shipClass);
+        return new ShipStats(P.StatAt(id, Stat.Attack, 0), P.StatAt(id, Stat.Health, 0),
+            P.StatAt(id, Stat.Defense, 0), P.StatAt(id, Stat.FireRate, 0));
+    }
+    int IRunSimHost.GetSkillLevel(ShipClass shipClass, int index) => 1;     // no skill upgrades yet
+    double IRunSimHost.OsRegen => P?.OsRegen ?? 0;
+    ShipStance IRunSimHost.GetStance(ShipClass shipClass) => P?.GetStance(Id(shipClass)) ?? ShipTactics.DefaultOrders(Id(shipClass)).stance;
+    TargetPriority IRunSimHost.GetPriority(ShipClass shipClass) => P?.GetPriority(Id(shipClass)) ?? ShipTactics.DefaultOrders(Id(shipClass)).priority;
+
+    private void OnProfileChanged() => Changed?.Invoke();
+}

@@ -55,6 +55,7 @@ namespace CtrlZed.UI.IdleShell.Editor
             doc.panelSettings = panel;
             doc.visualTreeAsset = uxml;
             uiGo.AddComponent<ShellController>();
+            SetModelSource(uiGo, useGame: true);
 
             if (!AssetDatabase.IsValidFolder(SceneFolder))
                 AssetDatabase.CreateFolder("Assets/Scenes", "IdleShell");
@@ -73,6 +74,64 @@ namespace CtrlZed.UI.IdleShell.Editor
             }
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 EditorSceneManager.OpenScene(ScenePath);
+        }
+
+        // ------------------------------------------------------------ real game vs stand-in
+
+        private const string ProviderType = "GameShellModelProvider, Assembly-CSharp";
+
+        [MenuItem("CTRL-ZED/Idle Shell/Use Real Game Model", priority = 10)]
+        public static void UseGameModel() => SetModelSourceInScene(true);
+
+        [MenuItem("CTRL-ZED/Idle Shell/Use Stand-in Model", priority = 11)]
+        public static void UseStubModel() => SetModelSourceInScene(false);
+
+        private static void SetModelSourceInScene(bool useGame)
+        {
+            if (EditorApplication.isPlaying)
+            {
+                Debug.LogWarning("Idle Shell: stop Play mode first.");
+                return;
+            }
+            if (SceneManager.GetActiveScene().path != ScenePath)
+            {
+                if (!File.Exists(ScenePath) || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                EditorSceneManager.OpenScene(ScenePath);
+            }
+            var shell = Object.FindAnyObjectByType<ShellController>();
+            if (shell == null)
+            {
+                Debug.LogError("Idle Shell: no ShellController in the scene.");
+                return;
+            }
+            SetModelSource(shell.gameObject, useGame);
+            EditorSceneManager.MarkSceneDirty(shell.gameObject.scene);
+            EditorSceneManager.SaveScene(shell.gameObject.scene);
+            Debug.Log(useGame
+                ? "Idle Shell: runs on the real game (ProfileService saves, game economy)."
+                : "Idle Shell: runs on the stand-in model (PlayerPrefs saves, simulated battles).");
+        }
+
+        /// <summary>
+        /// Adds/updates the GameShellModelProvider (it lives in Assembly-CSharp, so it is found by name)
+        /// and points ShellController.modelProvider at it. useGame = false keeps it but falls back to the stub.
+        /// </summary>
+        private static void SetModelSource(GameObject shellGo, bool useGame)
+        {
+            System.Type type = System.Type.GetType(ProviderType);
+            if (type == null)
+            {
+                Debug.LogWarning("Idle Shell: GameShellModelProvider not found; the shell will use the stand-in model.");
+                return;
+            }
+            Component provider = shellGo.GetComponent(type) ?? shellGo.AddComponent(type);
+            var so = new SerializedObject(provider);
+            so.FindProperty("useGameModel").boolValue = useGame;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var shell = new SerializedObject(shellGo.GetComponent<ShellController>());
+            shell.FindProperty("modelProvider").objectReferenceValue = provider;
+            shell.ApplyModifiedPropertiesWithoutUndo();
         }
 
         [MenuItem("CTRL-ZED/Idle Shell/Reset Stub Saves", priority = 20)]

@@ -440,7 +440,9 @@ This touches several files, so take it slowly:
 | Button text squashed when it has an icon inside | Known UI Toolkit quirk. `Ui.FixBadgedButtons` handles it, and `Ui.SetText(button, "text")` sets text safely. |
 | Things appear but are tiny or zero height | Flexbox collapsed them (section 5). Add `flex-shrink: 0` or a height. |
 | Game view jumps back to the title after saving USS | Normal during Play mode (Unity rebuilt the UI). Pick the slot again. |
-| Want to start over with clean saves | **CTRL-ZED ▸ Idle Shell ▸ Reset Stub Saves** |
+| Want to start over with clean saves | Stand-in model: **CTRL-ZED ▸ Idle Shell ▸ Reset Stub Saves**. Real game: delete `profile_slot1.json`–`profile_slot3.json` in the game's save folder, `Application.persistentDataPath` (on Windows `%USERPROFILE%\AppData\LocalLow\<company>\<product>`). |
+| Want to try UI changes without touching real saves | **CTRL-ZED ▸ Idle Shell ▸ Use Stand-in Model**. Switch back with **Use Real Game Model**. |
+| Want to change an onboarding tip | Edit its text in `ShellController.cs`, in `StartTour` (first-game tour) or `MaybeStartTabIntro` (first visit to a tab). |
 | The scene itself is broken | **CTRL-ZED ▸ Idle Shell ▸ Create Scene** rebuilds `Assets/Scenes/IdleShell/IdleShell.unity` (it asks before replacing). It only rebuilds the scene: your UXML and USS are untouched. |
 | Anything else | `git diff` shows what you changed. `git checkout -- <file>` throws away changes to one file. `git stash` sets all changes aside. |
 

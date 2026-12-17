@@ -29,6 +29,14 @@ namespace CtrlZed.UI.IdleShell
             return $"{s / 60}:{s % 60:00}";
         }
 
+        /// <summary>Speed-run clock with tenths: 4:07.3 (rounds down, so it never shows a time not yet reached).</summary>
+        public static string ClockTenths(float seconds)
+        {
+            int tenths = Math.Max(0, (int)Math.Floor(seconds * 10f));
+            int s = tenths / 10;
+            return $"{s / 60}:{s % 60:00}.{tenths % 10}";
+        }
+
         public static string ClassKey(ShipClass c) => c.ToString().ToLowerInvariant();
     }
 }

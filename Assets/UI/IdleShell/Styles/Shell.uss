@@ -614,6 +614,83 @@
     background-color: var(--red);
 }
 
+/* speed-run timer, top centre of the arena during runs */
+.speedrun {
+    position: absolute;
+    top: 12px;
+    left: 0;
+    right: 0;
+    align-items: center;
+}
+
+.speedrun__clock {
+    font-size: 40px;
+    color: var(--white);
+    background-color: rgba(8, 12, 38, 0.8);
+    border-width: var(--outline);
+    border-color: var(--space-600);
+    border-radius: var(--radius-md);
+    padding: 0 18px 2px 18px;
+    -unity-text-align: middle-center;
+    min-width: 170px;
+}
+
+.speedrun__target {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--white);
+    background-color: rgba(8, 12, 38, 0.8);
+    border-radius: 8px;
+    padding: 2px 10px 3px 10px;
+}
+
+.speedrun--ahead .speedrun__clock { color: var(--lime); border-color: var(--lime); }
+.speedrun--behind .speedrun__clock { color: var(--amber); border-color: var(--amber); }
+.speedrun--over .speedrun__clock { color: var(--red); border-color: var(--red); }
+
+/* active perk badges under the run HUD */
+.run-perks {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 6px;
+}
+
+.perk-badge {
+    width: 30px;
+    height: 30px;
+    margin-left: 5px;
+    border-radius: 15px;
+    border-width: var(--outline);
+    border-color: var(--ink);
+    background-color: var(--space-600);
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+.perk-badge .icon {
+    width: 18px;
+    height: 18px;
+}
+
+.perk-badge--coins { background-color: var(--amber); }
+.perk-badge--breach { background-color: var(--cyan); }
+.perk-badge--bane { background-color: var(--magenta); }
+
+.perk-badge__enemy {
+    width: 24px;
+    height: 24px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.perk-badge .perk-badge__corner {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    width: 14px;
+    height: 14px;
+}
+
 /* arena actors */
 
 .orbit-ring {

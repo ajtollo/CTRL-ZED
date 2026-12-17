@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -32,7 +33,9 @@ namespace CtrlZed.UI.IdleShell
         private VisualElement _powerPlate, _coinsChip, _drivesChip, _topBar;
         // arena
         private ArenaView _arena;
-        private VisualElement _arenaEl, _idlePill, _runHud;
+        private VisualElement _arenaEl, _idlePill, _runHud, _runPerks, _speedrun;
+        private Label _speedrunClock, _speedrunTarget;
+        private double? _speedrunBest;      // best time of the stage being run, read at deploy
         private Label _arenaStatus, _idleRate, _runStage, _breach, _offlineText;
         // strip
         private VisualElement _strip, _stripHub, _stripRun, _stagePath, _waveBar, _osBar;
@@ -66,6 +69,18 @@ namespace CtrlZed.UI.IdleShell
         private IVisualElementScheduledItem _coachFollow;
         private Label _coachText, _coachStep;
         private Button _coachNext;
+        // The coach runs one "tip set" at a time: the hub tour (first game) or a tab's first-visit intro.
+        private enum CoachAdvance { Next, Purchase, Deploy }
+        private sealed class CoachStep
+        {
+            public Func<VisualElement> Target;
+            public string Text;
+            public CoachAdvance Advance;
+            public Action Enter;            // optional, e.g. scroll the target into view
+        }
+        private const string TourId = "tour";
+        private string _coachId;            // null when no tips are showing
+        private List<CoachStep> _coachSteps;
         private int _coachStepIndex = -1;
 
         private bool SettingsOpen => !_settings.ClassListContains("hidden");
@@ -125,7 +140,11 @@ namespace CtrlZed.UI.IdleShell
             _idleRate = Ui.Q<Label>(_root, "idleRateLabel");
             _offlineText = Ui.Q<Label>(_root, "offlineText");
             _runHud = Ui.Q<VisualElement>(_root, "runHud");
+            _runPerks = Ui.Q<VisualElement>(_root, "runPerks");
             _runStage = Ui.Q<Label>(_root, "runStageLabel");
+            _speedrun = Ui.Q<VisualElement>(_root, "speedrun");
+            _speedrunClock = Ui.Q<Label>(_root, "speedrunClock");
+            _speedrunTarget = Ui.Q<Label>(_root, "speedrunTarget");
             _breach = Ui.Q<Label>(_root, "breachLabel");
 
             _strip = Ui.Q<VisualElement>(_root, "strip");
@@ -245,8 +264,8 @@ namespace CtrlZed.UI.IdleShell
             // The blockers swallow clicks; they also hide any open tooltip when the pointer reaches them.
             foreach (VisualElement b in _coachBlocks) b.RegisterCallback<PointerEnterEvent>(_ => _ctx.HideTooltip());
             _coachFollow = _root.schedule.Execute(() => { if (_coachTarget != null) { PlaceCoachBlockers(); } }).Every(100);
-            _coachNext.clicked += () => { if (_coachStepIndex == 1) SetCoachStep(2); };
-            Ui.Q<Button>(_root, "coachSkip").clicked += EndCoach;
+            _coachNext.clicked += () => ShowCoachStep(_coachStepIndex + 1);
+            Ui.Q<Button>(_root, "coachSkip").clicked += SkipAllTips;
 
             _start = new StartScreenPresenter(Ui.Q<VisualElement>(_root, "startScreen"), _model, LoadSlot, OpenSettings, QuitToDesktop);
             Ui.FixBadgedButtons(_root);
@@ -325,9 +344,9 @@ namespace CtrlZed.UI.IdleShell
                     if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)) CollectOffline();
                     break;
 
-                case Mode.Hub when _coachStepIndex >= 0:
-                    // Onboarding: only the highlighted action works (Space = DEPLOY on the last step).
-                    if (_coachStepIndex == 2 && Input.GetKeyDown(KeyCode.Space)) Deploy();
+                case Mode.Hub when _coachId != null:
+                    // Tips showing: only the highlighted action works (Space = DEPLOY on the tour's last step).
+                    if (CurrentCoachStep?.Advance == CoachAdvance.Deploy && Input.GetKeyDown(KeyCode.Space)) Deploy();
                     break;
 
                 case Mode.Hub:
@@ -382,7 +401,7 @@ namespace CtrlZed.UI.IdleShell
             UiTween.Pop(_strip, 0.1f, 0.96f, 0.35f);
 
             if (_model.PendingOfflineEarnings != null) ShowWelcomeBack(_model.PendingOfflineEarnings);
-            else if (_model.IsFirstTime) _root.schedule.Execute(() => SetCoachStep(0)).StartingIn(450);
+            else if (_model.IsFirstTime) _root.schedule.Execute(StartTour).StartingIn(450);
         }
 
         private void QuitToTitle()
@@ -528,6 +547,7 @@ namespace CtrlZed.UI.IdleShell
             Ui.Show(_runPage, false);
             RefreshTab(tab);
             if (animate && changed) UiTween.SlideIn(_pages[(int)tab]);
+            if (changed) _root.schedule.Execute(() => MaybeStartTabIntro(tab)).StartingIn(animate ? 320 : 60);
         }
 
         // ================================================================== run
@@ -538,7 +558,7 @@ namespace CtrlZed.UI.IdleShell
             UiTween.Punch(_deploy, 0.1f, 0.25f);
             _model.StartRun();
             EnterRunLayout();
-            if (_coachStepIndex >= 0) EndCoach();
+            if (_coachId != null) FinishCoach();
         }
 
         private void DeployEndless()
@@ -560,6 +580,10 @@ namespace CtrlZed.UI.IdleShell
             Ui.Show(_idlePill, false);
             Ui.Show(_runHud, true);
             UiTween.Pop(_runHud, 0f, 0.8f, 0.3f);
+            _speedrunBest = run.WaveCount > 0 ? _model.SelectedStage?.BestSeconds : null;
+            Ui.Show(_speedrun, true);
+            UiTween.Pop(_speedrun, 0f, 0.8f, 0.3f);
+            BuildRunPerks();
             _arenaEl.AddToClassList("arena--run");
             _arenaStatus.text = run.WaveCount <= 0 ? "ENDLESS · IN BATTLE" : "CAMPAIGN · IN BATTLE";
             _arena.ClearEnemies();   // drop the patrol's enemies
@@ -586,6 +610,7 @@ namespace CtrlZed.UI.IdleShell
             Ui.Show(_stripRun, false);
             Ui.Show(_idlePill, true);
             Ui.Show(_runHud, false);
+            Ui.Show(_speedrun, false);
             _arenaEl.RemoveFromClassList("arena--run");
             foreach (Button t in _tabs)
             {
@@ -639,8 +664,8 @@ namespace CtrlZed.UI.IdleShell
             UiTween.Fill(_osBar, os01, instant: false, duration: 0.2f);
             _osBar.Q(className: "bar__fill").EnableInClassList("bar__fill--red", os01 < 0.3f);
             _osValue.text = $"{Fmt.Number(run.OsHp)} / {Fmt.Number(run.OsMaxHp)}";
-            string clock = Fmt.Clock(run.Seconds) + (run.ParSeconds > 0 ? $" / PAR {Fmt.Clock(run.ParSeconds)}" : "");
-            _runStage.text = endless ? $"ENDLESS · {wave} · {clock}" : $"STAGE {run.StageLabel} · {wave} · {clock}";
+            _runStage.text = endless ? $"ENDLESS · {wave}" : $"STAGE {run.StageLabel} · {wave}";
+            UpdateSpeedrun(run, endless);
             _breach.text = $"BREACH IN {Fmt.Clock(run.BreachSeconds)}";
             _breach.EnableInClassList("run-hud__breach--warn", run.BreachSeconds <= 3f);
             for (int i = 0; i < _speed.Length; i++)
@@ -823,7 +848,7 @@ namespace CtrlZed.UI.IdleShell
             _model.CollectOfflineEarnings();
             UiTween.Punch(_coinsChip, 0.15f, 0.35f);
             UiTween.Fade(_welcome, false, 0.2f);
-            if (_model.IsFirstTime) _root.schedule.Execute(() => SetCoachStep(0)).StartingIn(300);
+            if (_model.IsFirstTime) _root.schedule.Execute(StartTour).StartingIn(300);
         }
 
         // ================================================================== settings
@@ -845,38 +870,221 @@ namespace CtrlZed.UI.IdleShell
             Ui.Show(_settings, false);
         }
 
+        // ================================================================== speed-run timer
+
+        /// <summary>
+        /// Big run clock (game time, so speed ×2/×3 counts the same as ×1). Under the clock: the time to
+        /// beat. Lime while on record pace (under best, or under par with no best yet), amber once past
+        /// best but still under par, red past par.
+        /// </summary>
+        private void UpdateSpeedrun(RunView run, bool endless)
+        {
+            float t = run.Seconds;
+            _speedrunClock.text = Fmt.ClockTenths(t);
+            float par = run.ParSeconds;
+            string state;
+            if (endless || par <= 0f)
+            {
+                _speedrunTarget.text = "RUN TIME";
+                state = "";
+            }
+            else
+            {
+                string best = _speedrunBest is double b ? $"BEST {Fmt.ClockTenths((float)b)}  ·  " : "";
+                _speedrunTarget.text = $"{best}PAR {Fmt.Clock(par)}";
+                float target = _speedrunBest is double bb ? (float)bb : par;
+                state = t <= target ? "speedrun--ahead" : t <= par ? "speedrun--behind" : "speedrun--over";
+            }
+            _speedrun.EnableInClassList("speedrun--ahead", state == "speedrun--ahead");
+            _speedrun.EnableInClassList("speedrun--behind", state == "speedrun--behind");
+            _speedrun.EnableInClassList("speedrun--over", state == "speedrun--over");
+        }
+
+        // ================================================================== run perk badges
+
+        /// <summary>One status badge per owned perk under the run HUD; hover for its name and effect.</summary>
+        private void BuildRunPerks()
+        {
+            _runPerks.Clear();
+            foreach (PerkView perk in _model.GetPerks())
+            {
+                if (!perk.Unlocked) continue;
+                var badge = Ui.El("perk-badge");
+                string id = perk.Id ?? "";
+                if (id.EndsWith("_bane"))
+                {
+                    string family = id.Substring(0, id.Length - "_bane".Length);
+                    badge.AddToClassList("perk-badge--bane");
+                    var img = Ui.El("perk-badge__enemy", "enemy--" + family);
+                    img.pickingMode = PickingMode.Ignore;
+                    badge.Add(img);
+                    badge.Add(Ui.Icon("icon--attack", "perk-badge__corner"));
+                }
+                else if (id.Contains("coin")) { badge.AddToClassList("perk-badge--coins"); badge.Add(Ui.Icon("icon--coin")); }
+                else if (id.Contains("breach")) { badge.AddToClassList("perk-badge--breach"); badge.Add(Ui.Icon("icon--sleep")); }
+                else badge.Add(Ui.Icon("icon--power"));
+                PerkView p = perk;
+                _ctx.AttachTooltip(badge, () => (p.Name.ToUpperInvariant(), "Perk active", p.Description));
+                _runPerks.Add(badge);
+            }
+            Ui.Show(_runPerks, _runPerks.childCount > 0);
+        }
+
         // ================================================================== purchases & coach
 
         private void OnPurchased(long powerGain)
         {
-            if (_coachStepIndex == 0) SetCoachStep(1);
+            if (CurrentCoachStep?.Advance == CoachAdvance.Purchase) ShowCoachStep(_coachStepIndex + 1);
         }
 
-        private void SetCoachStep(int step)
-        {
-            if (_mode != Mode.Hub || !_model.IsFirstTime) return;
-            if (step == 0) SwitchTab(ShellTab.Upgrades, animate: false);
-            ClearCoachTarget();
-            _coachStepIndex = step;
-            Ui.Show(_coach, true);
-            _coachStep.text = $"{step + 1} / 3";
-            Ui.Show(_coachNext, step == 1);
+        private CoachStep CurrentCoachStep =>
+            _coachSteps != null && _coachStepIndex >= 0 && _coachStepIndex < _coachSteps.Count ? _coachSteps[_coachStepIndex] : null;
 
-            switch (step)
+        /// <summary>First game: a guided tour of the hub, ending on DEPLOY. Then the player is on their own.</summary>
+        private void StartTour()
+        {
+            if (_mode != Mode.Hub || !_model.IsFirstTime || WelcomeOpen) return;
+            SwitchTab(ShellTab.Upgrades, animate: false);
+            StartCoach(TourId, new List<CoachStep>
             {
-                case 0:
-                    _coachText.text = "Welcome, Commander! The squad fights on its own. Your job is to make it stronger. Buy an ATTACK upgrade.";
-                    _coachTarget = _upgrades.AttackRow;
+                new CoachStep
+                {
+                    Target = () => _arenaEl,
+                    Text = "Welcome, Commander! This is the battlefield. Your squad defends the OS core in the middle. " +
+                           "Once you clear a stage they keep patrolling it here, earning coins even while you're idle.",
+                },
+                new CoachStep
+                {
+                    Target = () => _pages[0],
+                    Text = "This is UPGRADES. Pick a ship at the top, then spend coins on its stats. Upgrades are how you get stronger.",
+                },
+                new CoachStep
+                {
+                    Target = () => _upgrades.AttackRow,
+                    Text = "Buy an ATTACK upgrade now: more damage per shot.",
+                    Advance = CoachAdvance.Purchase,
+                },
+                new CoachStep
+                {
+                    Target = () => Ui.Q<VisualElement>(_root, "powerPlate"),
+                    Text = "This is your Squad Power, your combat power. Every upgrade raises it.",
+                },
+                new CoachStep
+                {
+                    Target = () => _recPower.parent,
+                    Text = "Each stage has a recommended Power. Reach it before you deploy, or the OS may fall. " +
+                           "Coins you earn are kept even if you lose.",
+                },
+                new CoachStep
+                {
+                    Target = () => _deploy,
+                    Text = "Press DEPLOY (or Space) to fight this stage and progress. From here you're in command: " +
+                           "each tab explains itself the first time you open it.",
+                    Advance = CoachAdvance.Deploy,
+                },
+            });
+        }
+
+        /// <summary>First visit to a tab (after the tour): what the tab is for, one or two tips.</summary>
+        private void MaybeStartTabIntro(ShellTab tab)
+        {
+            if (_mode != Mode.Hub || _tab != tab || _coachId != null || WelcomeOpen || SettingsOpen || _model.IsFirstTime) return;
+            string id = "tab." + tab.ToString().ToLowerInvariant();
+            if (_model.IsIntroSeen(id)) return;
+
+            var steps = new List<CoachStep>();
+            switch (tab)
+            {
+                case ShellTab.Squad:
+                    steps.Add(new CoachStep
+                    {
+                        Target = () => Ui.Q<VisualElement>(_root, "squadGrid"),
+                        Text = "SQUAD: one ship per class. Unlock new ships with Drives (from first clears and bosses). " +
+                               "MAKE LEADER picks who leads the formation.",
+                    });
+                    steps.Add(new CoachStep
+                    {
+                        Target = () => Ui.Q<VisualElement>(_root, "ordersWell"),
+                        Enter = () => Ui.Q<ScrollView>(_root, "squadScroll").ScrollTo(Ui.Q<VisualElement>(_root, "ordersWell")),
+                        Text = "SQUAD ORDERS: stance sets how far each ship ranges from the OS; target picks who it shoots first. " +
+                               "You can change them mid-battle too.",
+                    });
                     break;
-                case 1:
-                    _coachText.text = "Each stage has a recommended Power. Match it and the squad should win. Your Power is shown at the top.";
-                    _coachTarget = _recPower.parent;
+                case ShellTab.Os:
+                    steps.Add(new CoachStep
+                    {
+                        Target = () => Ui.Q<VisualElement>(_root, "osStatList"),
+                        Text = "OS: your core. MAX HP lets it take more hits, HP REGEN heals it during runs. " +
+                               "If it reaches 0 the run is lost, but you keep the coins.",
+                    });
+                    steps.Add(new CoachStep
+                    {
+                        Target = () => Ui.Q<VisualElement>(_root, "perkScroll"),
+                        Text = "PERKS: permanent bonuses bought with Drives: more coins, slower breaches, extra damage against one enemy type.",
+                    });
+                    break;
+                case ShellTab.Campaign:
+                    steps.Add(new CoachStep
+                    {
+                        Target = () => Ui.Q<VisualElement>(_root, "stageScroll"),
+                        Text = "CAMPAIGN: 10 stages, with bosses at 1-5 and 1-10. Click a stage to choose what DEPLOY plays. " +
+                               "Each row shows your best time against par.",
+                    });
+                    steps.Add(new CoachStep
+                    {
+                        Target = () => Ui.Q<VisualElement>(_root, "endlessCard"),
+                        Text = "PATROL a cleared stage to fight it on a loop in the hub for idle coins. Clear 1-10 to unlock ENDLESS.",
+                    });
                     break;
                 default:
-                    _coachText.text = "Press DEPLOY (or Space). The battle plays itself. Coins you earn are kept even if the OS falls.";
-                    _coachTarget = _deploy;
-                    break;
+                    _model.MarkIntroSeen(id);   // UPGRADES is covered by the tour
+                    return;
             }
+            StartCoach(id, steps);
+        }
+
+        private void StartCoach(string id, List<CoachStep> steps)
+        {
+            EndCoachSilently();
+            _coachId = id;
+            _coachSteps = steps;
+            ShowCoachStep(0);
+        }
+
+        private void ShowCoachStep(int index)
+        {
+            if (_coachSteps == null) return;
+            if (index >= _coachSteps.Count)
+            {
+                FinishCoach();
+                return;
+            }
+            ClearCoachTarget();
+            _coachStepIndex = index;
+            CoachStep step = _coachSteps[index];
+            step.Enter?.Invoke();
+            Ui.Show(_coach, true);
+            _coachStep.text = $"{index + 1} / {_coachSteps.Count}";
+
+            string text = step.Text;
+            bool showNext = step.Advance == CoachAdvance.Next;
+            if (step.Advance == CoachAdvance.Purchase)
+            {
+                // With no coins for it (a fresh save with 0 coins), the tip just moves on.
+                bool affordable = false;
+                foreach (StatView s in _model.GetStats(_ctx.SelectedClass, BuyAmount.One))
+                    if (s.Stat == CtrlZed.Logic.Economy.Stat.Attack) affordable = s.Affordable;
+                if (!affordable)
+                {
+                    showNext = true;
+                    text = "ATTACK (more damage per shot) is a good first buy once you have coins. Clear stages to earn them.";
+                }
+            }
+            _coachText.text = text;
+            Ui.Show(_coachNext, showNext);
+            Ui.SetText(_coachNext, index == _coachSteps.Count - 1 ? "GOT IT" : "NEXT  ›");
+
+            _coachTarget = step.Target();
             _coachTarget.AddToClassList("coach-target");
             UiTween.Pulse(_coachTarget, 0.03f, 1.0f);
             _ctx.HideTooltip();
@@ -885,28 +1093,41 @@ namespace CtrlZed.UI.IdleShell
             UiTween.Pop(_coachBubble, 0f, 0.85f, 0.35f);
         }
 
+        /// <summary>Puts the bubble beside its target: left of side-panel targets, above the strip, below the top bar, else right.</summary>
         private void PlaceCoachBubble()
         {
             if (_coachTarget == null) return;
-            VisualElement overlay = _coach.parent;
+            VisualElement overlay = _coach;
+            float W = overlay.resolvedStyle.width, H = overlay.resolvedStyle.height;
             Rect r = _coachTarget.worldBound;
             Vector2 tl = overlay.WorldToLocal(new Vector2(r.xMin, r.yMin));
             Vector2 br = overlay.WorldToLocal(new Vector2(r.xMax, r.yMax));
+            Vector2 c = (tl + br) * 0.5f;
             float w = 360f;
             float h = Mathf.Max(120f, _coachBubble.resolvedStyle.height);
             float x, y;
-            if (_coachStepIndex == 0)
+            if (c.x > W * 0.6f)
             {
-                x = tl.x - w - 24f;                 // to the left of the side panel row
-                y = tl.y - 10f;
+                x = tl.x - w - 24f;                                 // side panel: to its left
+                y = tl.y;
+            }
+            else if (c.y > H * 0.7f)
+            {
+                x = br.x - w;                                       // bottom strip: above
+                y = tl.y - h - 24f;
+            }
+            else if (br.y < H * 0.2f)
+            {
+                x = c.x - w * 0.5f;                                 // top bar: below
+                y = br.y + 20f;
             }
             else
             {
-                x = Mathf.Min(br.x - w, overlay.resolvedStyle.width - w - 16f);
-                y = tl.y - h - 24f;                 // above the strip
+                x = br.x + 24f;                                     // arena: to the right
+                y = tl.y + 24f;
             }
-            _coachBubble.style.left = Mathf.Max(16f, x);
-            _coachBubble.style.top = Mathf.Max(16f, y);
+            _coachBubble.style.left = Mathf.Clamp(x, 16f, W - w - 16f);
+            _coachBubble.style.top = Mathf.Clamp(y, 16f, H - h - 16f);
         }
 
         /// <summary>
@@ -955,9 +1176,24 @@ namespace CtrlZed.UI.IdleShell
             _coachTarget = null;
         }
 
-        private void EndCoach()
+        /// <summary>The current tip set is done: the tour completes the tutorial, a tab intro is marked seen.</summary>
+        private void FinishCoach()
+        {
+            if (_coachId == TourId)
+            {
+                _model.CompleteTutorial();
+                _model.MarkIntroSeen("tab.upgrades");
+            }
+            else if (_coachId != null) _model.MarkIntroSeen(_coachId);
+            EndCoachSilently();
+        }
+
+        /// <summary>"Skip tips": ends the tour and turns off every tab intro too.</summary>
+        private void SkipAllTips()
         {
             _model.CompleteTutorial();
+            foreach (ShellTab t in new[] { ShellTab.Upgrades, ShellTab.Squad, ShellTab.Os, ShellTab.Campaign })
+                _model.MarkIntroSeen("tab." + t.ToString().ToLowerInvariant());
             EndCoachSilently();
         }
 
@@ -965,6 +1201,8 @@ namespace CtrlZed.UI.IdleShell
         {
             ClearCoachTarget();
             _coachStepIndex = -1;
+            _coachId = null;
+            _coachSteps = null;
             Ui.Show(_coach, false);
         }
     }

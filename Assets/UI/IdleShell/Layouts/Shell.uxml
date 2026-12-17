@@ -55,9 +55,14 @@
                             <ui:VisualElement class="icon icon--coin icon--sm" />
                             <ui:Label name="idleRateLabel" text="+0 / min idle" class="idle-pill__text" />
                         </ui:VisualElement>
+                        <ui:VisualElement name="speedrun" class="speedrun hidden" picking-mode="Ignore">
+                            <ui:Label name="speedrunClock" text="0:00.0" class="display speedrun__clock" picking-mode="Ignore" />
+                            <ui:Label name="speedrunTarget" text="PAR 9:10" class="speedrun__target" picking-mode="Ignore" />
+                        </ui:VisualElement>
                         <ui:VisualElement name="runHud" class="run-hud hidden" picking-mode="Ignore">
                             <ui:Label name="runStageLabel" text="STAGE 1-1 · WAVE 1/6" class="run-hud__stage" />
                             <ui:Label name="breachLabel" text="BREACH IN 0:10" class="run-hud__breach" />
+                            <ui:VisualElement name="runPerks" class="run-perks" />
                         </ui:VisualElement>
                     </ui:VisualElement>
 
@@ -162,7 +167,7 @@
                         <ui:Label name="coachText" text="" class="coach-bubble__text" />
                         <ui:VisualElement class="row">
                             <ui:VisualElement class="grow" />
-                            <ui:Button name="coachSkip" text="Skip tutorial" class="btn btn--ghost btn--sm" />
+                            <ui:Button name="coachSkip" text="Skip tips" class="btn btn--ghost btn--sm" />
                             <ui:Button name="coachNext" text="NEXT  ›" class="btn btn--sm" />
                         </ui:VisualElement>
                     </ui:VisualElement>

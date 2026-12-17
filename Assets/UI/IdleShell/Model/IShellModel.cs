@@ -25,6 +25,9 @@ namespace CtrlZed.UI.IdleShell
         int ActiveSlot { get; }
         bool IsFirstTime { get; }
         void CompleteTutorial();
+        /// <summary>First-visit tips per tab ("tab.squad", ...), saved per slot.</summary>
+        bool IsIntroSeen(string introId);
+        void MarkIntroSeen(string introId);
 
         /// <summary>Earnings since the last session, or null when there is nothing to collect.</summary>
         OfflineView PendingOfflineEarnings { get; }

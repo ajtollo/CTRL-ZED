@@ -7,10 +7,29 @@ The redesigned CTRL-ZED UI from the Figma file "CTRL-ZED Redesign", page "Redesi
 ## Try it
 
 1. In Unity, choose **CTRL-ZED ▸ Idle Shell ▸ Create Scene**. This creates `Assets/Scenes/IdleShell/IdleShell.unity` and `IdleShellPanelSettings.asset`. No existing scene is changed.
-2. Press Play.
-   - Slot 1 is a mid-game sample save.
-   - Slots 2 and 3 start a new game with the tutorial.
-3. **CTRL-ZED ▸ Idle Shell ▸ Reset Stub Saves** clears the stub's save slots.
+2. Press Play. The scene runs on the **real game** by default (see "Real game or stand-in" below): slots are the game's save slots 1–3, and an empty slot starts a new game (300 coins) with the tour.
+3. **CTRL-ZED ▸ Idle Shell ▸ Use Stand-in Model** switches to the stand-in instead. There, slot 1 is a mid-game sample save and slots 2 and 3 start a new game. **Reset Stub Saves** clears the stand-in's slots.
+
+## Real game or stand-in
+
+`ShellController.modelProvider` points at `GameShellModelProvider` (in `Assets/UI/IdleShellGame/`, compiled with the game's scripts):
+
+- **Use Real Game Model** (`useGameModel` on): `GameShellModel`. Saves, coins, Drives, upgrades, OS, perks, squad, orders, campaign, best times, offline earnings and onboarding flags all come from `ProfileService` / `Profile`. Shell slot 0–2 = game slot 1–3 (`profile_slot{n}.json`).
+- **Use Stand-in Model** (`useGameModel` off): `StubShellModel`, with its own PlayerPrefs saves. Use it to try UI changes without touching real saves.
+- Battles run inside the shell on both models (`StubRunSimulation`, reading stats, orders and perks through `IRunSimHost`). With the real model a finished run is paid out by `Profile.ApplyRun` (coins, first-clear Drives, best time, next stage). The old Gameplay scene isn't used.
+- Not in the game save yet, so kept elsewhere or empty on the real model: the patrol stage choice (PlayerPrefs per slot, default the furthest clear), skill upgrades, Endless.
+
+## Onboarding
+
+- **First game: a guided tour** of the hub (6 tips): the battlefield and patrol, UPGRADES, buy ATTACK, Squad Power, recommended Power, then DEPLOY. Only the highlighted thing can be clicked. If the save can't afford ATTACK, that tip just moves on.
+- **First visit to each tab** (Squad, OS, Campaign) shows that tab's own 2 tips. They're saved per slot (`IShellModel.IsIntroSeen` / `MarkIntroSeen`; the game save keeps them in `introsSeen`).
+- **Skip tips** ends the tour and turns off every tab intro.
+- The tips are lists of `CoachStep` in `ShellController.StartTour` and `MaybeStartTabIntro`. Edit the texts there. A step's `Target` is the element to highlight; `Advance` says what moves it on (NEXT, a purchase, or DEPLOY).
+
+## Run screen
+
+- **Speed-run timer** at the top of the arena: game-time clock with tenths, with the stage's best and par underneath. Lime while on record pace (under best, or under par with no best yet), amber once past best but under par, red past par.
+- **Active perks** show as badges under the stage/breach labels (coins, slow breach, or the enemy's picture for a bane). Hover for the name and effect.
 
 The scene is not in Build Settings. Add it there when it should replace the old menus.
 
@@ -32,7 +51,7 @@ While you're in the hub, the squad patrols a cleared stage. The arena runs a rea
 - **Squad orders, per ship.** Stance (Passive / Neutral / Aggressive) and target priority (Nearest, Ranged, Chargers, Siege, Weakest, Toughest).
   - The rules are the real `ShipTactics` (guard / engage / keep distances, `PickTarget`), with class defaults from `ShipTactics.DefaultOrders`.
   - Set them in the Squad tab, or mid-run in the run panel: right-click the priority button to go back. The battle re-reads them every half second.
-- Tuning knobs for the stub battle are at the top of `StubRunSimulation`: `EnemyBaseHp`, `CoreShotFactor` and the leak `Attack`. At recommended Power a stage clears close to par (about 9–10 minutes). At 15% over it clears comfortably under par.
+- Tuning knobs for the shell battle are at the top of `StubRunSimulation`: `ShipBaseDamage` (damage per shot at a class's level-0 attack when Power = recommended), `EnemyBaseHp`, `EarlyWaveHp` (softer enemies in waves 1–2), `CoreShotFactor` and the leak `Attack`. With a fresh real squad, 1-1 at 10% over recommended Power clears in about 490s against a par of 550; under recommended Power the next stage is lost. Wave counts, kill quotas and par come from the game's `StagePlanner`.
 
 ## Desktop controls
 
@@ -74,15 +93,6 @@ It saves `SaveDataV2` to PlayerPrefs under `CtrlZed.IdleShell.v2.Slot{n}`. This 
 
 Runs are a small simulation in `StubRunSimulation` so they can be watched. It covers the real stage plans (kill-quota waves, boss waves, enemy mix), the real breach timer, enemy roles (`EnemyTactics`), squad orders (`ShipTactics`), enemies leaking into the core, auto-cast skills and perks.
 
-## Plugging in the real game
+## Plugging in more of the real game
 
-When the Phase 1 and 2 services from `IMPLEMENTATION_PLAN.md` exist:
-
-1. Write a MonoBehaviour that implements `IShellModelProvider` and returns an adapter implementing `IShellModel` over the real services:
-   - `CurrencyService`
-   - `UpgradeService`
-   - `CampaignService`
-   - `RunController`
-   - and the other services in the plan
-2. Assign it to `ShellController.modelProvider`. The UI code does not change.
-3. When the real battle renders behind the UI, hide `arenaLayer`. The run HUD, strip and run panel keep reading `RunView`.
+The adapter is `Assets/UI/IdleShellGame/GameShellModel.cs`. When the game save gains patrol, skill upgrades or Endless, replace the matching placeholder there (each is marked "isn't in the game yet"). The UI code does not change.

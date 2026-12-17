@@ -15,7 +15,7 @@ namespace CtrlZed.UI.IdleShell
     /// Runs are simulated in <see cref="StubRunSimulation"/>. Replace with a game-side adapter once the
     /// real services exist; nothing in the UI changes.
     /// </summary>
-    public sealed class StubShellModel : IShellModel
+    public sealed class StubShellModel : IShellModel, IRunSimHost
     {
         // v2: 10-stage campaign (stage ids "1-1" … "1-10"). Old v1 slots used the 4-sector ids.
         internal const string PrefsKey = "CtrlZed.IdleShell.v2.Slot";
@@ -32,6 +32,7 @@ namespace CtrlZed.UI.IdleShell
             public List<string> skillLevelKeys = new List<string>();
             public List<int> skillLevelValues = new List<int>();
             public bool tutorialDone;
+            public List<string> seenIntros = new List<string>();
         }
 
         public event Action Changed;
@@ -136,6 +137,15 @@ namespace CtrlZed.UI.IdleShell
         {
             if (_file == null || _file.tutorialDone) return;
             _file.tutorialDone = true;
+            Save();
+        }
+
+        public bool IsIntroSeen(string introId) => _file?.seenIntros != null && _file.seenIntros.Contains(introId);
+
+        public void MarkIntroSeen(string introId)
+        {
+            if (_file == null || IsIntroSeen(introId)) return;
+            (_file.seenIntros ??= new List<string>()).Add(introId);
             Save();
         }
 
@@ -659,6 +669,19 @@ namespace CtrlZed.UI.IdleShell
 
         // ------------------------------------------------------------------ helpers used by the run simulation
 
+        bool IRunSimHost.HasPerk(string perkId) => HasPerk(perkId);
+        bool IRunSimHost.IsUnlocked(ShipClass shipClass) => IsUnlocked(shipClass);
+        ShipStats IRunSimHost.GetShipStats(ShipClass shipClass) => GetShipStats(shipClass);
+        ShipStats IRunSimHost.GetBaseShipStats(ShipClass shipClass)
+        {
+            UpgradeTable t = StubCatalog.Get(shipClass).Table;
+            return new ShipStats(t.GetCurve(Stat.Attack).ValueAt(0), t.GetCurve(Stat.Health).ValueAt(0),
+                t.GetCurve(Stat.Defense).ValueAt(0), t.GetCurve(Stat.FireRate).ValueAt(0));
+        }
+        int IRunSimHost.GetSkillLevel(ShipClass shipClass, int index) => GetSkillLevel(shipClass, index);
+        ShipStance IRunSimHost.GetStance(ShipClass shipClass) => GetStance(shipClass);
+        TargetPriority IRunSimHost.GetPriority(ShipClass shipClass) => GetPriority(shipClass);
+
         internal bool IsUnlocked(ShipClass shipClass) => _file.save.IsClassUnlocked(StubCatalog.Get(shipClass).Id);
 
         internal ShipStats GetShipStats(ShipClass shipClass)
@@ -905,12 +928,12 @@ namespace CtrlZed.UI.IdleShell
             }
         }
 
-        private static string FormatStat(Stat stat, double value)
+        internal static string FormatStat(Stat stat, double value)
         {
             return stat == Stat.FireRate ? $"{value:0.00}/s" : Fmt.Number((long)Math.Round(value));
         }
 
-        private static string StatEffect(Stat stat, double delta)
+        internal static string StatEffect(Stat stat, double delta)
         {
             switch (stat)
             {
@@ -921,7 +944,7 @@ namespace CtrlZed.UI.IdleShell
             }
         }
 
-        private static string Ago(DateTime utc)
+        internal static string Ago(DateTime utc)
         {
             TimeSpan t = DateTime.UtcNow - utc;
             if (t.TotalMinutes < 1) return "Just now";

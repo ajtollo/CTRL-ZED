@@ -92,6 +92,10 @@ namespace CtrlZed.UI.IdleShell
         // Enemy HP before the wave ramp. Tuned so a squad at recommended Power clears close to the
         // stage plan's par (StagePlanner.KillsPerSecondAtPar). Ship damage scales with Power / recommended.
         public const float EnemyBaseHp = 600f;
+        /// <summary>Ship damage per shot at level-0 attack and Power = recommended (calibrated: 1-1 at 1.1× rec ≈ 490s vs par 550).</summary>
+        public const float ShipBaseDamage = 140f;
+        /// <summary>Enemy toughness in the first waves of a stage, so a run starts gently.</summary>
+        private static float EarlyWaveHp(int wave) => wave <= 1 ? 0.6f : wave == 2 ? 0.8f : 1f;
 
         // Stub tuning: enemy shots hit the OS core for this share of their ship-hit damage. With full damage,
         // stages with several siege/shooter enemies (1-7+) drained the core faster than any squad could win.
@@ -113,7 +117,7 @@ namespace CtrlZed.UI.IdleShell
         /// <summary>Hub patrol: waves loop forever, no breach timer, never reports victory.</summary>
         public readonly bool Patrol;
 
-        private readonly StubShellModel _model;
+        private readonly IRunSimHost _model;
         private readonly List<Ship> _ships = new List<Ship>();
         private readonly List<Enemy> _enemies = new List<Enemy>();
         private readonly List<Shot> _shots = new List<Shot>();
@@ -138,7 +142,7 @@ namespace CtrlZed.UI.IdleShell
         private static int _nextShotId;
         private readonly EndlessScalingConfig _endlessConfig = new EndlessScalingConfig();
 
-        public StubRunSimulation(StubShellModel model, StageInfo stage, string label, bool endless, bool patrol = false)
+        public StubRunSimulation(IRunSimHost model, StageInfo stage, string label, bool endless, bool patrol = false)
         {
             _model = model;
             Stage = stage;
@@ -171,6 +175,7 @@ namespace CtrlZed.UI.IdleShell
             {
                 if (!model.IsUnlocked(def.Class)) continue;
                 ShipStats stats = model.GetShipStats(def.Class);
+                ShipStats baseStats = model.GetBaseShipStats(def.Class);
                 var ship = new Ship
                 {
                     View = new RunShipView
@@ -182,7 +187,8 @@ namespace CtrlZed.UI.IdleShell
                     },
                     MaxHp = (float)stats.Health,
                     Hp = (float)stats.Health,
-                    Damage = 34f * _strength * (float)(stats.Attack / 12.0),
+                    // Relative to the class's own level-0 attack, so any stat table (stand-in or game) plays the same.
+                    Damage = ShipBaseDamage * _strength * (float)(stats.Attack / System.Math.Max(0.01, baseStats.Attack)),
                     FireInterval = 0.9f / (float)stats.FireRate,
                     Defense = (float)stats.Defense,
                     SkillTimers = new float[def.Skills.Length],
@@ -333,7 +339,7 @@ namespace CtrlZed.UI.IdleShell
             float waveScale = Endless ? 1f + View.Wave * 0.08f : 1f + View.Wave * 0.05f;
             WavePlan wave = _wave ?? _plan.Waves[0];
             EnemyFamily family = boss ? wave.BossFamily : wave.PickFamily(Random.value);
-            float hp = (boss ? 12f * EnemyBaseHp : EnemyBaseHp * FamilyHp(family)) * waveScale;
+            float hp = (boss ? 12f * EnemyBaseHp : EnemyBaseHp * FamilyHp(family) * (Endless ? 1f : EarlyWaveHp(View.Wave))) * waveScale;
             string cls = boss ? "boss" : StubCatalog.EnemyClassOf(family);
             // Bosses always charge in the stub, so a passive squad can still finish the stage.
             EnemyRole role = boss ? EnemyRole.Charger : RoleFor(family);
