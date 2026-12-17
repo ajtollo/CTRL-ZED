@@ -141,22 +141,51 @@ namespace CtrlZed.Tests.EditMode.Meta
             Assert.IsNull(ProfileWith(0, TimeSpan.FromHours(2)).CheckOfflineEarnings(Now));
 
         [Test]
-        public void RateScalesWithFurthestStage()
+        public void Rate_IsAShareOfThePatrolRate()
         {
             var p = ProfileWith(3, TimeSpan.FromMinutes(10));
-            Assert.AreEqual(3, p.FurthestClearedStage);
-            Assert.AreEqual(36, p.OfflineCoinsPerMinute, 1e-9); // 12 per stage
+            Assert.AreEqual("1-3", p.PatrolStageId);
+            double patrol = StagePlanner.Build(3).CoinsPerMinuteAtPar();
+            Assert.AreEqual(patrol, p.PatrolCoinsPerMinute, 1e-9);
+            Assert.AreEqual(patrol * 0.25, p.OfflineCoinsPerMinute, 1e-9);
             var r = p.CheckOfflineEarnings(Now);
             Assert.IsNotNull(r);
-            Assert.AreEqual(360, r.Value.Coins);
+            Assert.AreEqual((long)Math.Floor(patrol * 0.25 * 10), r.Value.Coins);
+        }
+
+        [Test]
+        public void Rate_FollowsTheChosenPatrolStage()
+        {
+            var p = ProfileWith(3, TimeSpan.FromMinutes(10));
+            double furthest = p.OfflineCoinsPerMinute;
+            p.SetPatrolStage("1-1");
+            Assert.Less(p.OfflineCoinsPerMinute, furthest);
+        }
+
+        [Test]
+        public void CoinMagnet_RaisesPatrolRate()
+        {
+            var p = ProfileWith(1, TimeSpan.FromMinutes(10));
+            double before = p.PatrolCoinsPerMinute;
+            p.Wallet.AddDrives(5);
+            Assert.IsTrue(p.TryUnlockPerk("coin_magnet"));
+            Assert.AreEqual(before * 1.15, p.PatrolCoinsPerMinute, 1e-9);
+        }
+
+        [Test]
+        public void PatrolRateAtPar_Stage1_IsAboutNinetyCoinsAMinute()
+        {
+            // 1-1: 75 kills of 3-coin Botnets over 148.75s of par.
+            Assert.AreEqual(75 * 3 / 148.75 * 60, StagePlanner.Build(1).CoinsPerMinuteAtPar(), 1e-6);
         }
 
         [Test]
         public void CappedAtEightHours()
         {
-            var r = ProfileWith(1, TimeSpan.FromHours(20)).CheckOfflineEarnings(Now);
+            var p = ProfileWith(1, TimeSpan.FromHours(20));
+            var r = p.CheckOfflineEarnings(Now);
             Assert.IsTrue(r.Value.WasCapped);
-            Assert.AreEqual(12 * 60 * 8, r.Value.Coins);
+            Assert.AreEqual((long)Math.Floor(p.OfflineCoinsPerMinute * 60 * 8), r.Value.Coins);
         }
 
         [Test]
@@ -164,9 +193,11 @@ namespace CtrlZed.Tests.EditMode.Meta
         {
             var p = ProfileWith(2, TimeSpan.FromMinutes(5));
             long before = p.Coins;
-            p.CheckOfflineEarnings(Now);
-            Assert.AreEqual(120, p.CollectOfflineEarnings());
-            Assert.AreEqual(before + 120, p.Coins);
+            var pending = p.CheckOfflineEarnings(Now);
+            long expected = pending.Value.Coins;
+            Assert.Greater(expected, 0);
+            Assert.AreEqual(expected, p.CollectOfflineEarnings());
+            Assert.AreEqual(before + expected, p.Coins);
             Assert.AreEqual(0, p.CollectOfflineEarnings());
             Assert.IsNull(p.PendingOffline);
         }

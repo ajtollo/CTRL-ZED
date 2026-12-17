@@ -45,6 +45,25 @@ namespace CtrlZed.Logic.Idle
         /// <summary>
         /// Coins per minute. Negative progress values are treated as 0.
         /// </summary>
+        /// <summary>Same rules (minimum away time, cap, clock moved back) at a rate the caller works out.</summary>
+        public static OfflineEarningsResult CalculateAtRate(DateTime lastSaveUtc, DateTime nowUtc, double coinsPerMinute, OfflineEarningsConfig config)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            config.Validate();
+            double rate = double.IsNaN(coinsPerMinute) || coinsPerMinute < 0 ? 0 : coinsPerMinute;
+
+            TimeSpan away = ToUtc(nowUtc) - ToUtc(lastSaveUtc);
+            if (away < TimeSpan.Zero) away = TimeSpan.Zero;
+            if (away.TotalSeconds < config.MinimumAwaySeconds)
+                return new OfflineEarningsResult(0, away, TimeSpan.Zero, false, rate);
+
+            bool wasCapped = away > config.MaxDuration;
+            TimeSpan credited = wasCapped ? config.MaxDuration : away;
+            double raw = credited.TotalMinutes * rate;
+            long coins = raw >= long.MaxValue ? long.MaxValue : (long)Math.Floor(raw);
+            return new OfflineEarningsResult(Math.Max(0, coins), away, credited, wasCapped, rate);
+        }
+
         public static double GetCoinsPerMinute(int furthestClearedStageIndex, int bestEndlessWave, OfflineEarningsConfig config)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));

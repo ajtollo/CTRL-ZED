@@ -64,6 +64,29 @@ namespace CtrlZed.Logic.Campaign
             double baseCoins = StagePlanner.BaseCoins(family) * (boss ? StagePlanner.BossCoinMultiplier : 1);
             return Math.Max(1, (long)Math.Round(baseCoins * CoinMultiplier));
         }
+
+        /// <summary>
+        /// Coins per minute from this stage's regular waves (no boss wave) at par: what a squad at
+        /// recommended Power earns patrolling it. Average kill value is weighted by the family mix.
+        /// </summary>
+        public double CoinsPerMinuteAtPar()
+        {
+            double coins = 0, seconds = 0;
+            foreach (var wave in Waves)
+            {
+                if (wave.IsBossWave) continue;
+                double weightSum = 0, valueSum = 0;
+                foreach (var entry in wave.Mix)
+                {
+                    weightSum += entry.Value;
+                    valueSum += entry.Value * CoinsForKill(entry.Key, false);
+                }
+                double average = weightSum > 0 ? valueSum / weightSum : 0;
+                coins += wave.KillQuota * average;
+                seconds += wave.ParSeconds;
+            }
+            return seconds > 0 ? coins / seconds * 60.0 : 0;
+        }
     }
 
     /// <summary>
