@@ -50,6 +50,15 @@ namespace CtrlZed.Logic.Meta
         /// <summary>True when this win beat the stage's previous best time (or was the first win).</summary>
         public bool NewBestTime { get; internal set; }
         public double? PreviousBestSeconds { get; internal set; }
+
+        // Endless runs only (StageId = EndlessPlanner.RunId).
+        public bool IsEndless { get; internal set; }
+        /// <summary>Waves cleared this Endless run.</summary>
+        public int EndlessWaves { get; internal set; }
+        public int PreviousBestEndlessWave { get; internal set; }
+        public bool NewBestEndlessWave { get; internal set; }
+        /// <summary>10-wave milestones passed beyond the previous best (each pays Drives).</summary>
+        public int EndlessMilestones { get; internal set; }
     }
 
     /// <summary>
@@ -394,6 +403,49 @@ namespace CtrlZed.Logic.Meta
         /// </summary>
         public bool IsDeployable(string stageId) =>
             !string.IsNullOrEmpty(stageId) && Campaign.HasStage(stageId) && Campaign.IsStageUnlocked(stageId) && !Campaign.IsStageCleared(stageId);
+
+        // ---------------- Endless ----------------
+
+        /// <summary>Endless opens once 1-10 is cleared.</summary>
+        public bool IsEndlessUnlocked => Campaign.IsEndlessUnlocked();
+        public int BestEndlessWave => Math.Max(0, Data.bestEndlessWave);
+
+        /// <summary>
+        /// Pays out an Endless run that ended (defeat or retreat) after clearing <paramref name="wavesCleared"/> waves.
+        /// A new best records it; each new 10-wave milestone beyond the previous best pays
+        /// <see cref="EndlessPlanner.DrivesPerMilestone"/> Drives. Coins as in <see cref="ApplyRun"/>.
+        /// </summary>
+        public RunRewards ApplyEndlessRun(int wavesCleared, long coins, double seconds, bool coinsAlreadyPaid = false)
+        {
+            var rewards = new RunRewards
+            {
+                StageId = EndlessPlanner.RunId,
+                IsEndless = true,
+                Seconds = Math.Max(0, seconds),
+                EndlessWaves = Math.Max(0, wavesCleared),
+                PreviousBestEndlessWave = BestEndlessWave,
+            };
+            if (coins > 0)
+            {
+                if (!coinsAlreadyPaid) Wallet.AddCoins(coins);
+                rewards.Coins = coins;
+            }
+            if (IsEndlessUnlocked)
+            {
+                var m = CtrlZed.Logic.Idle.EndlessMilestones.GetDrivesForRun(BestEndlessWave, rewards.EndlessWaves,
+                    EndlessPlanner.MilestoneEvery, EndlessPlanner.DrivesPerMilestone);
+                rewards.EndlessMilestones = m.MilestonesCrossed;
+                rewards.Drives = m.Drives;
+                if (m.Drives > 0) Wallet.AddDrives(m.Drives);
+                if (m.IsNewBest)
+                {
+                    Data.bestEndlessWave = m.NewBest;
+                    rewards.NewBestEndlessWave = true;
+                }
+            }
+            RaiseChanged();
+            return rewards;
+        }
 
         /// <summary>False once every campaign stage is cleared (then only patrol, and Endless later).</summary>
         public bool CanDeploy => Campaign.GetNextStage() != null;

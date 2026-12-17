@@ -34,6 +34,8 @@ Changes to the original plan, in order. Each replaces what the plan said before.
 | D5 | **Patrol pays per kill**, the same coins a deploy on that stage pays. | Offline earnings still use a flat rate (see open items). |
 | D6 | **Run coins are paid live** into the wallet as kills happen; retreat or defeat keeps them. | `ApplyRun(..., coinsAlreadyPaid: true)` reports them without paying twice. |
 | D7 | **Squad orders per ship:** stance and target priority, changeable any time. | `ShipTactics`; saved in the profile. |
+| D8 | **Battle balance in shared logic.** The shell battle's numbers (strength, ship damage, enemy HP and attack, early-wave softening, leaks, boss contact, core shots) live in `BattleBalance` and are tested. | Arena geometry and movement stay in the shell's `StubRunSimulation`. |
+| D9 | **Offline earnings follow the patrol rate:** 25% of the patrol stage's coins per minute at par (`GameCatalog.OfflineShareOfPatrol`, coin magnet included), plus the Endless part. | Replaces the flat 12 coins/min per cleared stage. 1-1 patrols at about 91 coins/min, so offline pays about 23/min there. |
 
 ---
 
@@ -43,7 +45,7 @@ Changes to the original plan, in order. Each replaces what the plan said before.
 Shared logic (CtrlZed.Logic, pure C#, unit tested)
  ├─ Economy   GrowthCurve, UpgradeTable, Wallet, PowerCalculator, Stat
  ├─ Campaign  CampaignCatalog, CampaignRules, StagePlanner / StagePlan / WavePlan
- ├─ Combat    ShipTactics, EnemyTactics, ClickBoost, BreachTimer, Formation, SkillStatus
+ ├─ Combat    BattleBalance, ShipTactics, EnemyTactics, ClickBoost, BreachTimer, Formation, SkillStatus
  ├─ Idle      OfflineEarningsCalculator, EndlessScaling
  ├─ Meta      GameCatalog (classes, OS curves, perks, offline config, starting coins),
  │            PerkCatalog / PerkEffects, Profile (everything the player owns and does)
@@ -118,7 +120,7 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 |---|---|---|
 | 4.1 | **OS upgrades** | Max HP and regen, bought with coins. Removing the old OS EXP purchase and repair **moves to Phase 6**. |
 | 4.2 | **Perks** | Six perks bought once with Drives, active every run: Spyware / Malware / Ransomware / Botnet Bane (+25% damage vs that family), Slow Breach (breach 20% slower), Coin Magnet (+15% coins). The first three from the start, the rest after the 1-5 boss. Shown as status icons on the run screen. |
-| 4.3 | **Offline earnings** | On slot load: 12 coins/min per furthest cleared stage, 8 h cap, nothing under 60 s away. Waits until the shell collects it (welcome-back screen). |
+| 4.3 | **Offline earnings** (D9) | On slot load: 25% of the patrol stage's coins per minute at par, 8 h cap, nothing under 60 s away. Waits until the shell collects it (welcome-back screen). |
 
 ---
 
@@ -149,8 +151,8 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 
 | Item | Why it matters |
 |---|---|
-| **Shell battle rules live only in the UI code.** Enemy base HP (600), leak damage (2% of OS max HP), enemy shots on the core (×0.1) and the wave-1 toughness are in `StubRunSimulation`. | Balance is split across two places and untested. Moving these numbers and the battle step into `CtrlZed.Logic` keeps balance in one tested place. |
-| **Offline rate vs patrol rate.** Offline earnings pay a flat 12 coins/min per stage; patrol now pays per kill (D5). | The two can differ a lot. Base the offline rate on the patrol stage's expected coins per minute. |
+| **Battle step still in the shell.** The balance numbers moved (D8), but the battle loop itself (movement, targeting, spawning) is still `StubRunSimulation` in the UI code. | Moving the loop into `CtrlZed.Logic` would make whole runs testable (e.g. "recommended Power clears near par"). Larger job; only worth it if balance keeps shifting. |
+| **Offline share (25%) is a first guess.** | Tune with the economy pass. |
 | **Economy after the shorter stages.** Coins per run roughly halved with D3. | Needs a playtest pass on upgrade pacing. |
 | **No design yet:** skill upgrades, leader mode, save slot names. | Shown on the shell's screens but not in any phase. |
 
@@ -164,4 +166,4 @@ Phase 0 ─► Phase 1 ─► Phase 2 ─┬─► Phase 3 ─► Phase 5
 Phase 6 runs alongside, deleting each old system once its replacement works.
 ```
 
-Next suggested: the open items (battle rules into shared logic, offline rate), then Phase 5, then Phase 6.
+Next suggested: Phase 5 (Endless), then Phase 6.
