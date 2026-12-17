@@ -61,6 +61,9 @@ public class ProfileService : MonoBehaviour
         if (Profile != null) { Save(); Profile.Changed -= OnProfileChanged; }
 
         Profile = new Profile(Catalog, Read(slot));
+        // Before the save below moves the last-save time: coins earned while away wait for the UI to collect.
+        var offline = Profile.CheckOfflineEarnings(DateTime.UtcNow);
+        if (offline != null) Debug.Log($"[ProfileService] Offline earnings waiting: {offline.Value.Coins} coins for {offline.Value.CappedTime}");
         Profile.Changed += OnProfileChanged;
         ActiveSlot = slot;
         GameServices.Container.RegisterSingleton(this);

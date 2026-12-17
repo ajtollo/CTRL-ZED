@@ -1,0 +1,114 @@
+using System;
+using CtrlZed.Logic.Campaign;
+using CtrlZed.Logic.Meta;
+using CtrlZed.Logic.Save;
+using NUnit.Framework;
+
+namespace CtrlZed.Tests.EditMode.Meta
+{
+    public class PerkTests
+    {
+        private static Profile NewProfile(int drives = 0) =>
+            new Profile(GameCatalog.CreateDefault(), new SaveDataV2 { drives = drives });
+
+        [Test]
+        public void SixPerks_FirstThreeAvailableFromStart()
+        {
+            var p = NewProfile();
+            Assert.AreEqual(6, p.Perks.Count);
+            Assert.IsTrue(p.IsPerkAvailable("spyware_bane"));
+            Assert.IsTrue(p.IsPerkAvailable("coin_magnet"));
+            Assert.IsFalse(p.IsPerkAvailable("botnet_bane"));
+        }
+
+        [Test]
+        public void Unlock_CostsDrives_AndNeedsEnough()
+        {
+            var p = NewProfile(drives: 4);
+            Assert.IsFalse(p.TryUnlockPerk("coin_magnet")); // costs 5
+            Assert.IsTrue(p.TryUnlockPerk("slow_breach")); // costs 3
+            Assert.AreEqual(1, p.Drives);
+            Assert.IsTrue(p.IsPerkUnlocked("slow_breach"));
+            Assert.IsFalse(p.TryUnlockPerk("slow_breach"), "already unlocked");
+        }
+
+        [Test]
+        public void LatePerks_NeedTheFirstBoss()
+        {
+            var p = NewProfile(drives: 50);
+            Assert.IsFalse(p.TryUnlockPerk("malware_bane"));
+            for (int n = 1; n <= 5; n++) p.ApplyRun(CampaignCatalog.StageId(n), true, 0, 100);
+            Assert.IsTrue(p.IsPerkAvailable("malware_bane"));
+            Assert.IsTrue(p.TryUnlockPerk("malware_bane"));
+        }
+
+        [Test]
+        public void Effects_CombineUnlockedPerks()
+        {
+            var p = NewProfile(drives: 50);
+            Assert.AreEqual(1, p.GetPerkEffects().CoinMultiplier);
+            p.TryUnlockPerk("coin_magnet");
+            p.TryUnlockPerk("slow_breach");
+            p.TryUnlockPerk("spyware_bane");
+            var fx = p.GetPerkEffects();
+            Assert.AreEqual(1.15, fx.CoinMultiplier, 1e-9);
+            Assert.AreEqual(1.2, fx.BreachIntervalMultiplier, 1e-9);
+            Assert.AreEqual(1.25, fx.DamageMultiplier(EnemyFamily.Spyware), 1e-9);
+            Assert.AreEqual(1.0, fx.DamageMultiplier(EnemyFamily.Botnet), 1e-9);
+            Assert.AreEqual(3, fx.Active.Count);
+        }
+    }
+
+    public class OfflineTests
+    {
+        private static readonly DateTime Now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+
+        private static Profile ProfileWith(int clearedStages, TimeSpan away)
+        {
+            var data = new SaveDataV2 { lastSaveUtcTicks = (Now - away).Ticks };
+            var p = new Profile(GameCatalog.CreateDefault(), data);
+            for (int n = 1; n <= clearedStages; n++) p.ApplyRun(CampaignCatalog.StageId(n), true, 0, 100);
+            p.Data.lastSaveUtcTicks = (Now - away).Ticks; // ApplyRun doesn't save, but keep it explicit
+            return p;
+        }
+
+        [Test]
+        public void NothingCleared_NoEarnings() =>
+            Assert.IsNull(ProfileWith(0, TimeSpan.FromHours(2)).CheckOfflineEarnings(Now));
+
+        [Test]
+        public void RateScalesWithFurthestStage()
+        {
+            var p = ProfileWith(3, TimeSpan.FromMinutes(10));
+            Assert.AreEqual(3, p.FurthestClearedStage);
+            Assert.AreEqual(36, p.OfflineCoinsPerMinute, 1e-9); // 12 per stage
+            var r = p.CheckOfflineEarnings(Now);
+            Assert.IsNotNull(r);
+            Assert.AreEqual(360, r.Value.Coins);
+        }
+
+        [Test]
+        public void CappedAtEightHours()
+        {
+            var r = ProfileWith(1, TimeSpan.FromHours(20)).CheckOfflineEarnings(Now);
+            Assert.IsTrue(r.Value.WasCapped);
+            Assert.AreEqual(12 * 60 * 8, r.Value.Coins);
+        }
+
+        [Test]
+        public void Collect_PaysOnce()
+        {
+            var p = ProfileWith(2, TimeSpan.FromMinutes(5));
+            long before = p.Coins;
+            p.CheckOfflineEarnings(Now);
+            Assert.AreEqual(120, p.CollectOfflineEarnings());
+            Assert.AreEqual(before + 120, p.Coins);
+            Assert.AreEqual(0, p.CollectOfflineEarnings());
+            Assert.IsNull(p.PendingOffline);
+        }
+
+        [Test]
+        public void NewProfile_WithNoSaveTime_HasNoEarnings() =>
+            Assert.IsNull(new Profile(GameCatalog.CreateDefault(), new SaveDataV2()).CheckOfflineEarnings(Now));
+    }
+}

@@ -52,7 +52,7 @@ public class WaveService
             // Breach damage is a share of the core's max HP, so it stays meaningful as the OS is upgraded.
             var core = ServiceLocator.TryGet<OSCore>();
             float maxHp = core != null ? core.MaxHealth : 500f;
-            timer.Configure(config.plan.BreachInterval, config.plan.BreachMinFraction * maxHp, config.plan.BreachMaxFraction * maxHp);
+            timer.Configure((float)(config.plan.BreachInterval * RunPerks.Current.BreachIntervalMultiplier), config.plan.BreachMinFraction * maxHp, config.plan.BreachMaxFraction * maxHp);
         }
         else
         {
@@ -115,7 +115,7 @@ public class WaveService
             StatMultiplier = (float)config.stage.EnemyStatMultiplier,
             Family = family,
             IsBoss = isBoss,
-            Coins = config.stage.CoinsForKill(family, isBoss),
+            Coins = (long)System.Math.Round(config.stage.CoinsForKill(family, isBoss) * RunPerks.Current.CoinMultiplier),
         };
         if (isBoss)
         {

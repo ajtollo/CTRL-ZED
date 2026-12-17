@@ -54,6 +54,20 @@ namespace CtrlZed.Logic.Meta
         public GrowthCurve OsRegen { get; }
         public PowerWeights Weights { get; }
         public IReadOnlyList<SectorInfo> Campaign { get; }
+        /// <summary>OS perks bought with Drives.</summary>
+        public IReadOnlyList<PerkDef> Perks { get; private set; } = PerkCatalog.CreateDefault();
+        /// <summary>Coins earned while the game is closed (up to 8 hours).</summary>
+        public CtrlZed.Logic.Idle.OfflineEarningsConfig Offline { get; private set; } =
+            new CtrlZed.Logic.Idle.OfflineEarningsConfig { CoinsPerMinutePerStage = 12, CoinsPerMinutePerEndlessWave = 4 };
+
+        public GameCatalog WithPerks(IEnumerable<PerkDef> perks) { Perks = new List<PerkDef>(perks); return this; }
+        public GameCatalog WithOffline(CtrlZed.Logic.Idle.OfflineEarningsConfig offline) { Offline = offline; return this; }
+
+        public PerkDef GetPerk(string perkId)
+        {
+            foreach (var p in Perks) if (p.Id == perkId) return p;
+            return null;
+        }
 
         public ShipClassDef GetClass(string classId)
         {
