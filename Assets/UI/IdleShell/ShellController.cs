@@ -41,6 +41,8 @@ namespace CtrlZed.UI.IdleShell
         private VisualElement _strip, _stripHub, _stripRun, _stagePath, _waveBar, _osBar;
         private Label _stripSector, _stripStage, _recPower, _riskPill, _waveCaption, _waveValue, _osValue;
         private Button _deploy, _retreat;
+        // A cleared stage picked on the strip: the button patrols it instead of deploying. Null = the deploy stage.
+        private string _viewStageId;
         private Button[] _speed;
         // side panel
         private VisualElement _sidePanel;
@@ -476,14 +478,35 @@ namespace CtrlZed.UI.IdleShell
             foreach (SectorView s in _model.GetCampaign()) stages.AddRange(s.Stages);
             if (stages.Count == 0) return;
 
-            _stripSector.text = sel.BestSeconds is double best
-                ? $"CAMPAIGN · BEST {Fmt.Clock((float)best)} · PAR {Fmt.Clock((float)sel.ParSeconds)}"
-                : $"CAMPAIGN · PAR {Fmt.Clock((float)sel.ParSeconds)}";
-            _stripStage.text = $"STAGE {sel.Label}";
+            // Cleared stages are patrol-only: viewing one turns DEPLOY into PATROL. When everything is
+            // cleared the "selected" stage is itself cleared, so it shows as patrol too.
+            StageView view = _viewStageId != null ? stages.Find(s => s.Id == _viewStageId && s.Cleared) : null;
+            if (view == null) _viewStageId = null;
+            if (view == null && sel.Cleared) view = sel;
+            StageView shown = view ?? sel;
+
+            if (view != null)
+            {
+                _stripSector.text = view.BestSeconds is double vb
+                    ? $"CLEARED · BEST {Fmt.Clock((float)vb)} · PATROL TO EARN COINS"
+                    : "CLEARED · PATROL TO EARN COINS";
+                _stripStage.text = $"STAGE {view.Label}";
+                _deploy.text = view.IsPatrol ? "PATROLLING" : "PATROL HERE  ›";
+            }
+            else
+            {
+                _stripSector.text = sel.BestSeconds is double best
+                    ? $"CAMPAIGN · BEST {Fmt.Clock((float)best)} · PAR {Fmt.Clock((float)sel.ParSeconds)}"
+                    : $"CAMPAIGN · PAR {Fmt.Clock((float)sel.ParSeconds)}";
+                _stripStage.text = $"STAGE {sel.Label}";
+                _deploy.text = "DEPLOY  ›";
+            }
+            _deploy.EnableInClassList("btn--hot", view == null);
+            _deploy.EnableInClassList("btn--go", view != null);
             StageView patrolStage = _model.PatrolStage;
             if (patrolStage == null) _arenaStatus.text = "NO PATROL YET · CLEAR A STAGE";
 
-            string sig = $"{sel.Id}|{patrolStage?.Id}|{string.Join(",", stages.ConvertAll(s => s.Cleared ? "c" : s.Unlocked ? "u" : "l"))}";
+            string sig = $"{shown.Id}|{patrolStage?.Id}|{string.Join(",", stages.ConvertAll(s => s.Cleared ? "c" : s.Unlocked ? "u" : "l"))}";
             if (!Equals(_stagePath.userData, sig))
             {
                 _stagePath.userData = sig;
@@ -500,29 +523,32 @@ namespace CtrlZed.UI.IdleShell
                     }
                     Button node = Ui.Btn(st.IsBoss ? "" : (stages.Count > 6 ? st.Label.Substring(st.Label.IndexOf('-') + 1) : st.Label), null, "path-node");
                     if (st.IsBoss) node.Add(Ui.Icon("icon--skull"));
-                    node.EnableInClassList("path-node--cleared", st.Cleared && !st.IsSelected);
-                    node.EnableInClassList("path-node--current", st.IsSelected);
-                    node.EnableInClassList("path-node--boss", st.IsBoss && !st.IsSelected);
+                    bool current = st.Id == shown.Id;
+                    node.EnableInClassList("path-node--cleared", st.Cleared && !current);
+                    node.EnableInClassList("path-node--current", current);
+                    node.EnableInClassList("path-node--boss", st.IsBoss && !current);
                     node.EnableInClassList("path-node--patrol", st.IsPatrol);
                     string id = st.Id;
                     bool unlocked = st.Unlocked;
+                    bool cleared = st.Cleared;
                     node.clicked += () =>
                     {
-                        if (unlocked) _model.SelectStage(id);
+                        if (cleared) { _viewStageId = id; RefreshHubStrip(); }          // patrol-only: show PATROL HERE
+                        else if (unlocked) { _viewStageId = null; _model.SelectStage(id); RefreshHubStrip(); }
                         else _ctx.NotEnough(node, "progress: clear the previous stage");
                     };
                     _ctx.AttachTooltip(node, () => ($"STAGE {st.Label}{(st.IsBoss ? " · BOSS" : "")}",
                         $"Rec. Power {Fmt.Number(st.RecommendedPower)} · " + (st.BestSeconds is double b ? $"best {Fmt.Clock((float)b)} / par {Fmt.Clock((float)st.ParSeconds)}" : $"par {Fmt.Clock((float)st.ParSeconds)}"),
                         st.IsPatrol ? "Your squad is patrolling here while idle."
-                        : st.Unlocked ? (st.Cleared ? "Cleared. Patrol it from the Campaign tab, or replay it." : "Next up. Click to select.") : "Locked"));
+                        : st.Unlocked ? (st.Cleared ? "Cleared. Click, then PATROL HERE to patrol it." : "Next up. Click, then DEPLOY.") : "Locked"));
                     _stagePath.Add(node);
-                    if (st.IsSelected) UiTween.Pop(node, 0f, 0.7f, 0.35f);
+                    if (current) UiTween.Pop(node, 0f, 0.7f, 0.35f);
                 }
             }
 
             long power = _model.Power;
-            _recPower.text = Fmt.Number(sel.RecommendedPower);
-            float ratio = power / (float)Mathf.Max(1, sel.RecommendedPower);
+            _recPower.text = Fmt.Number(shown.RecommendedPower);
+            float ratio = power / (float)Mathf.Max(1, shown.RecommendedPower);
             _riskPill.text = ratio >= 1f ? "READY" : ratio >= 0.8f ? "RISKY" : "TOO HARD";
             _riskPill.EnableInClassList("pill--lime", ratio >= 1f);
             _riskPill.EnableInClassList("pill--amber", ratio >= 0.8f && ratio < 1f);
@@ -555,6 +581,15 @@ namespace CtrlZed.UI.IdleShell
         private void Deploy()
         {
             if (_mode != Mode.Hub || WelcomeOpen || _model.IsRunning) return;
+            // Viewing a cleared stage (or everything is cleared): the button moves the patrol there.
+            string patrolTarget = _viewStageId ?? (_model.SelectedStage is StageView s && s.Cleared ? s.Id : null);
+            if (patrolTarget != null)
+            {
+                UiTween.Punch(_deploy, 0.1f, 0.25f);
+                if (_model.PatrolStage?.Id != patrolTarget) _model.SetPatrolStage(patrolTarget);
+                RefreshHubStrip();
+                return;
+            }
             UiTween.Punch(_deploy, 0.1f, 0.25f);
             _model.StartRun();
             EnterRunLayout();
