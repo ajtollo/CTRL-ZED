@@ -346,12 +346,16 @@ namespace CtrlZed.Logic.Meta
         /// Pays out a finished run. Coins are kept whatever the outcome. A win also records the clear
         /// (first-clear Drives) and the best time, and moves the selection to the next stage on a first clear.
         /// </summary>
-        public RunRewards ApplyRun(string stageId, bool victory, long coins, double seconds)
+        /// <param name="coinsAlreadyPaid">
+        /// True when the run paid its kill coins into the wallet as they were earned (so the coin
+        /// counter grows during the run): <paramref name="coins"/> is then only reported, not added again.
+        /// </param>
+        public RunRewards ApplyRun(string stageId, bool victory, long coins, double seconds, bool coinsAlreadyPaid = false)
         {
             var rewards = new RunRewards { StageId = stageId, Victory = victory, Seconds = Math.Max(0, seconds) };
             if (coins > 0)
             {
-                Wallet.AddCoins(coins);
+                if (!coinsAlreadyPaid) Wallet.AddCoins(coins);
                 rewards.Coins = coins;
             }
 
@@ -384,8 +388,17 @@ namespace CtrlZed.Logic.Meta
 
         // ---------------- helpers ----------------
 
-        private bool IsSelectable(string stageId) =>
-            !string.IsNullOrEmpty(stageId) && Campaign.HasStage(stageId) && Campaign.IsStageUnlocked(stageId);
+        /// <summary>
+        /// Deploy targets: unlocked stages not cleared yet (in practice the next stage). Cleared stages
+        /// are patrol-only (see <see cref="SetPatrolStage"/>).
+        /// </summary>
+        public bool IsDeployable(string stageId) =>
+            !string.IsNullOrEmpty(stageId) && Campaign.HasStage(stageId) && Campaign.IsStageUnlocked(stageId) && !Campaign.IsStageCleared(stageId);
+
+        /// <summary>False once every campaign stage is cleared (then only patrol, and Endless later).</summary>
+        public bool CanDeploy => Campaign.GetNextStage() != null;
+
+        private bool IsSelectable(string stageId) => IsDeployable(stageId);
 
         private ClassUpgradeLevels LevelsOf(string classId)
         {

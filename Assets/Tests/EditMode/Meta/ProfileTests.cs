@@ -182,13 +182,36 @@ namespace CtrlZed.Tests.EditMode.Meta
         }
 
         [Test]
-        public void SelectStage_OnlyUnlocked()
+        public void SelectStage_OnlyUnlockedAndUncleared_ClearedStagesArePatrolOnly()
         {
             var p = NewProfile();
-            Assert.IsFalse(p.SelectStage("1-3"));
+            Assert.IsFalse(p.SelectStage("1-3"), "locked");
             p.ApplyRun("1-1", true, 0, 1);
-            p.SelectStage("1-1");
-            Assert.AreEqual("1-1", p.SelectedStageId);
+            Assert.AreEqual("1-2", p.SelectedStageId, "first clear moves on to the next stage");
+            Assert.IsFalse(p.SelectStage("1-1"), "cleared: patrol only");
+            Assert.IsFalse(p.IsDeployable("1-1"));
+            Assert.IsTrue(p.IsDeployable("1-2"));
+            Assert.IsTrue(p.SetPatrolStage("1-1"));
+        }
+
+        [Test]
+        public void AllCleared_NothingToDeploy()
+        {
+            var p = NewProfile();
+            Assert.IsTrue(p.CanDeploy);
+            for (int n = 1; n <= CampaignCatalog.StageCount; n++) p.ApplyRun(CampaignCatalog.StageId(n), true, 0, 100);
+            Assert.IsFalse(p.CanDeploy);
+        }
+
+        [Test]
+        public void ApplyRun_CoinsAlreadyPaid_AreReportedNotAddedTwice()
+        {
+            var p = NewProfile();
+            long start = p.Coins;
+            p.Wallet.AddCoins(40); // paid live during the run
+            var r = p.ApplyRun("1-1", false, 40, 30, coinsAlreadyPaid: true);
+            Assert.AreEqual(40, r.Coins);
+            Assert.AreEqual(start + 40, p.Coins);
         }
 
         [Test]
