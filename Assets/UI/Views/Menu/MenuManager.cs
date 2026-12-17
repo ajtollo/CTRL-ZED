@@ -41,7 +41,7 @@ public class MenuManager : MonoBehaviour
 
         FindComponents();
         SetupComponents();
-        soundService.Play(SoundCategory.BGM, SoundType.BGM_MainMenu, 0.5f);
+        soundService.Play(SoundCategory.BGM, SoundType.BGM_MainMenu, 0.7f);
 
         isInitialized = true;
         Debug.Log("[MenuManager] Initialized");

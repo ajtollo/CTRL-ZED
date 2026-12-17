@@ -90,13 +90,22 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 4e9c488033df92d489e54e2562a7c3d8, type: 3}
   - category: 3
     soundType: 15
-    clip: {fileID: 8300000, guid: b046e98d406ff364fa305f246395980c, type: 3}
+    clip: {fileID: 8300000, guid: 4862ecd8a0fc4b9484d4fe2045a486bf, type: 3}
   - category: 3
     soundType: 16
-    clip: {fileID: 8300000, guid: bd37c2fe623bcda488d994f4f2b4e5c0, type: 3}
+    clip: {fileID: 8300000, guid: 1e7324c46c8b4f85b91c93ba0dffcda0, type: 3}
   - category: 3
     soundType: 17
-    clip: {fileID: 8300000, guid: 97802e14e13ad8a458542df2d52a8b5f, type: 3}
+    clip: {fileID: 8300000, guid: f013d99308ec475b80dea33d73a41a17, type: 3}
+  - category: 3
+    soundType: 23
+    clip: {fileID: 8300000, guid: 402727a0c3a5475a92de1728f9fdbdf6, type: 3}
+  - category: 7
+    soundType: 24
+    clip: {fileID: 8300000, guid: 3f080f7e67e54bf6889d7cd058b868dd, type: 3}
+  - category: 7
+    soundType: 25
+    clip: {fileID: 8300000, guid: 2cab137947994be6a422d03309e176bb, type: 3}
   - category: 4
     soundType: 18
     clip: {fileID: 8300000, guid: 7433286780d89a146ab4facdf9e46515, type: 3}

@@ -29,7 +29,7 @@ public class StartMenuManager : MonoBehaviour
         if (isInitialized) return;
 
         soundService = ServiceLocator.Get<ISoundService>();
-        soundService.Play(SoundCategory.BGM, SoundType.BGM_Start, 0.5f);
+        soundService.Play(SoundCategory.BGM, SoundType.BGM_Start, 0.7f);
 
         isInitialized = true;
         Debug.Log("[StartMenuManager] Initialized");
