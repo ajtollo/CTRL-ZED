@@ -35,8 +35,11 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     private int _slot = -1;
     private StubRunSimulation _run;
     private StubRunSimulation _patrol;
-    private float _idleAccumulator;
-    private float _payoutTimer;
+    // Patrol pays the same kill coins as a deploy on that stage. The hub's "+N / min" shows the
+    // patrol's measured rate over the last minute (Unity time, so it pauses with the game).
+    private const float PatrolRateWindow = 60f;
+    private readonly Queue<(float time, long coins)> _patrolIncome = new Queue<(float, long)>();
+    private float _patrolTime;
 
     private static ProfileService Service => ProfileService.Instance;
     private Profile P => _slot >= 0 ? Service.Profile : null;
@@ -79,7 +82,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         _slot = index;
         _run = null;
         _patrol = null;
-        _idleAccumulator = 0f;
+        ResetPatrolRate();
         MigrateLegacyPatrol();
         Service.Changed += OnProfileChanged;
         Changed?.Invoke();
@@ -125,7 +128,25 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     public long Coins => P?.Coins ?? 0;
     public long Drives => P?.Drives ?? 0;
     public long Power => P?.Power ?? 0;
-    public double IdleCoinsPerMinute => PatrolStageInfo() != null ? P.OfflineCoinsPerMinute : 0;
+    /// <summary>Coins per minute the patrol is earning (measured over the last minute of patrol).</summary>
+    public double IdleCoinsPerMinute
+    {
+        get
+        {
+            if (PatrolStageInfo() == null) return 0;
+            float window = Mathf.Min(_patrolTime, PatrolRateWindow);
+            if (window < 5f) return 0; // not enough patrol yet to show a rate
+            long sum = 0;
+            foreach (var entry in _patrolIncome) sum += entry.coins;
+            return sum / (double)window * 60.0;
+        }
+    }
+
+    private void ResetPatrolRate()
+    {
+        _patrolIncome.Clear();
+        _patrolTime = 0f;
+    }
 
     // ------------------------------------------------------------------ squad & upgrades
 
@@ -342,7 +363,17 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         }
     }
 
-    public void SelectStage(string stageId) => P?.SelectStage(stageId);
+    /// <summary>
+    /// Cleared stages are patrol-only: picking one sets the patrol there. Deploy only targets the next
+    /// uncleared stage.
+    /// </summary>
+    public void SelectStage(string stageId)
+    {
+        Profile p = P;
+        if (p == null || string.IsNullOrEmpty(stageId)) return;
+        if (p.Campaign.HasStage(stageId) && p.Campaign.IsStageCleared(stageId)) SetPatrolStage(stageId);
+        else p.SelectStage(stageId);
+    }
 
     public bool IsEndlessUnlocked => false;     // Endless is Phase 5
 
@@ -417,7 +448,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         Profile p = P;
         if (p == null || _run != null) return;
         StageView sel = SelectedStage;
-        if (sel == null || !sel.Unlocked) return;
+        if (sel == null || !sel.Unlocked || !p.IsDeployable(sel.Id)) return; // cleared stages are patrol-only
         _patrol = null;
         StageInfo stage = p.Campaign.GetStage(sel.Id);
         _run = new StubRunSimulation(this, stage, StubCatalog.StageLabel(stage), endless: false);
@@ -444,8 +475,20 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
             TickPatrol(deltaTime, fx);
             return;
         }
+        int first = fx.Count;
         ShellRunEnd? end = _run.Tick(deltaTime * _run.View.Speed, fx);
+        // Kill coins go into the wallet as they're earned, so the coin counter grows during the run.
+        long paid = KillCoins(fx, first);
+        if (paid > 0) P.Wallet.AddCoins(paid);
         if (end.HasValue) FinishRun(end.Value, notify: true);
+    }
+
+    private static long KillCoins(List<RunFx> fx, int first)
+    {
+        long sum = 0;
+        for (int i = first; i < fx.Count; i++)
+            if (fx[i].Type == RunFx.Kind.EnemyKilled && fx[i].Amount > 0) sum += fx[i].Amount;
+        return sum;
     }
 
     /// <summary>
@@ -458,31 +501,15 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         if (stage == null) { _patrol = null; return; }
         if (_patrol == null || _patrol.Stage.Id != stage.Id) StartPatrol(stage, 0);
 
-        double perSecond = IdleCoinsPerMinute / 60.0;
-        if (perSecond > 0) _idleAccumulator += (float)(perSecond * dt);
-
         int first = fx.Count;
         ShellRunEnd? end = _patrol.Tick(dt, fx);
-        long paid = 0;
-        for (int i = first; i < fx.Count; i++)
-        {
-            if (fx[i].Type != RunFx.Kind.EnemyKilled) continue;
-            RunFx f = fx[i];
-            f.Amount = (long)_idleAccumulator;
-            _idleAccumulator -= f.Amount;
-            paid += f.Amount;
-            fx[i] = f;
-        }
-        _payoutTimer = paid > 0 ? 0f : _payoutTimer + dt;
-        if (_payoutTimer >= 6f && _idleAccumulator >= 1f)
-        {
-            long coins = (long)_idleAccumulator;
-            _idleAccumulator -= coins;
-            paid += coins;
-            _payoutTimer = 0f;
-            fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = 0f, Y = -0.25f, Amount = coins });
-        }
+        // Same kill coins as a deploy on this stage (StagePlan.CoinsForKill, coin magnet included).
+        long paid = KillCoins(fx, first);
         if (paid > 0) P.Wallet.AddCoins(paid);
+
+        _patrolTime += dt;
+        if (paid > 0) _patrolIncome.Enqueue((_patrolTime, paid));
+        while (_patrolIncome.Count > 0 && _patrolIncome.Peek().time < _patrolTime - PatrolRateWindow) _patrolIncome.Dequeue();
 
         if (end == ShellRunEnd.Defeat)
         {
@@ -496,7 +523,7 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     {
         _patrol = new StubRunSimulation(this, stage, StubCatalog.StageLabel(stage), endless: false, patrol: true);
         _patrol.View.PatrolResets = resets;
-        _payoutTimer = 0f;
+        if (resets == 0) ResetPatrolRate(); // a new patrol stage starts a fresh rate
     }
 
     /// <summary>Pays the run out through the game's profile (coins, first-clear Drives, best time, next stage).</summary>
@@ -508,7 +535,8 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
         RunView view = run.View;
         string previousPatrol = PatrolStageIdFor(p);
 
-        RunRewards r = p.ApplyRun(run.Stage.Id, reason == ShellRunEnd.Victory, view.CoinsEarned, view.Seconds);
+        // Kill coins were already paid into the wallet during the run (see Tick).
+        RunRewards r = p.ApplyRun(run.Stage.Id, reason == ShellRunEnd.Victory, view.CoinsEarned, view.Seconds, coinsAlreadyPaid: true);
 
         var result = new RunResult
         {
