@@ -12,7 +12,13 @@ using UnityEngine;
 /// scene is played directly in the editor. A player slot with no v2 file but an old slot{n}.json
 /// is migrated: a fresh profile that keeps the old coins.
 ///
-/// Saves whenever the profile changes (once per frame at most), on pause and on quit.
+/// Saving:
+///  - Important changes (purchases, unlocks, run payouts, settings) are written at the end of the frame.
+///  - Routine changes (coin and Drive gains, e.g. every patrol kill) are written at most every
+///    <see cref="RoutineSaveDelay"/> seconds, so patrol doesn't hit the disk on every kill.
+///  - Always on load, on pause (app backgrounded) and on quit.
+/// Each save goes to a temp file first and is then swapped in; the previous save is kept as
+/// profile_slot{n}.json.bak and loaded if the main file is ever missing or unreadable.
 /// </summary>
 public class ProfileService : MonoBehaviour
 {
@@ -43,9 +49,15 @@ public class ProfileService : MonoBehaviour
     public int ActiveSlot { get; private set; } = -1;
     public bool IsLoaded => Profile != null;
 
+    /// <summary>Longest a routine change (coin gain) waits before it's written, in real seconds.</summary>
+    public const float RoutineSaveDelay = 5f;
+
     private bool dirty;
+    private bool urgent;
+    private float dirtySince;
 
     public static string PathFor(int slot) => Path.Combine(Application.persistentDataPath, $"profile_slot{slot}.json");
+    public static string BackupPathFor(int slot) => PathFor(slot) + ".bak";
     private static string LegacyPathFor(int slot) => Path.Combine(Application.persistentDataPath, $"slot{slot}.json");
 
     /// <summary>Returns the loaded profile, loading the dev slot if none is loaded yet.</summary>
@@ -58,13 +70,14 @@ public class ProfileService : MonoBehaviour
     public void LoadSlot(int slot)
     {
         if (slot < 0 || slot > SlotCount) throw new ArgumentOutOfRangeException(nameof(slot));
-        if (Profile != null) { Save(); Profile.Changed -= OnProfileChanged; }
+        if (Profile != null) { Save(); Profile.Changed -= OnProfileChanged; Profile.ImportantChanged -= OnImportantChange; }
 
         Profile = new Profile(Catalog, Read(slot));
         // Before the save below moves the last-save time: coins earned while away wait for the UI to collect.
         var offline = Profile.CheckOfflineEarnings(DateTime.UtcNow);
         if (offline != null) Debug.Log($"[ProfileService] Offline earnings waiting: {offline.Value.Coins} coins for {offline.Value.CappedTime}");
         Profile.Changed += OnProfileChanged;
+        Profile.ImportantChanged += OnImportantChange;
         ActiveSlot = slot;
         GameServices.Container.RegisterSingleton(this);
         Debug.Log($"[ProfileService] Loaded slot {slot}: {Profile.Coins} coins, {Profile.Drives} drives, stage {Profile.SelectedStageId}, power {Profile.Power}");
@@ -72,20 +85,29 @@ public class ProfileService : MonoBehaviour
         Changed?.Invoke();
     }
 
-    public bool HasSlot(int slot) => File.Exists(PathFor(slot)) || (slot > 0 && File.Exists(LegacyPathFor(slot)));
+    public bool HasSlot(int slot) => File.Exists(PathFor(slot)) || File.Exists(BackupPathFor(slot)) || (slot > 0 && File.Exists(LegacyPathFor(slot)));
 
     /// <summary>Reads a slot without loading it (for slot pickers). Null if empty.</summary>
     public SaveDataV2 PeekSlot(int slot) => HasSlot(slot) ? Read(slot) : null;
 
     public void DeleteSlot(int slot)
     {
-        if (slot == ActiveSlot) { Profile.Changed -= OnProfileChanged; Profile = null; ActiveSlot = -1; }
-        if (File.Exists(PathFor(slot))) File.Delete(PathFor(slot));
+        if (slot == ActiveSlot)
+        {
+            Profile.Changed -= OnProfileChanged;
+            Profile.ImportantChanged -= OnImportantChange;
+            Profile = null;
+            ActiveSlot = -1;
+            dirty = urgent = false;
+        }
+        foreach (var file in new[] { PathFor(slot), BackupPathFor(slot), PathFor(slot) + ".tmp" })
+            if (File.Exists(file)) File.Delete(file);
     }
 
     public void Save()
     {
         dirty = false;
+        urgent = false;
         if (Profile == null || ActiveSlot < 0) return;
         try
         {
@@ -93,7 +115,8 @@ public class ProfileService : MonoBehaviour
             string path = PathFor(ActiveSlot);
             string temp = path + ".tmp";
             File.WriteAllText(temp, JsonUtility.ToJson(Profile.Data, true));
-            if (File.Exists(path)) File.Replace(temp, path, null);
+            // Swap in the new save; the old one becomes the backup.
+            if (File.Exists(path)) File.Replace(temp, path, BackupPathFor(ActiveSlot));
             else File.Move(temp, path);
         }
         catch (Exception e)
@@ -107,18 +130,27 @@ public class ProfileService : MonoBehaviour
         string path = PathFor(slot);
         if (File.Exists(path))
         {
-            try
-            {
-                var data = JsonUtility.FromJson<SaveDataV2>(File.ReadAllText(path));
-                if (data != null) return data;
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[ProfileService] Slot {slot} is unreadable ({e.Message}); keeping a copy and starting fresh.");
-                File.Copy(path, path + ".corrupt", overwrite: true);
-            }
+            if (TryParse(path, out var data, out string error)) return data;
+
+            // Keep the bad file for inspection and move it out of the way, so the next save doesn't
+            // turn it into the backup.
+            Debug.LogError($"[ProfileService] Slot {slot} save is unreadable ({error}); kept as {Path.GetFileName(path)}.corrupt.");
+            File.Copy(path, path + ".corrupt", overwrite: true);
+            File.Delete(path);
         }
-        else if (slot > 0 && File.Exists(LegacyPathFor(slot)))
+
+        string backup = BackupPathFor(slot);
+        if (File.Exists(backup))
+        {
+            if (TryParse(backup, out var data, out string error))
+            {
+                Debug.LogWarning($"[ProfileService] Slot {slot}: loaded the backup save (the previous save before the last one).");
+                return data;
+            }
+            Debug.LogError($"[ProfileService] Slot {slot} backup is unreadable too ({error}).");
+        }
+
+        if (slot > 0 && File.Exists(LegacyPathFor(slot)))
         {
             Debug.Log($"[ProfileService] Migrating old save slot{slot}.json (coins only).");
             return SaveMigration.FromLegacyJson(File.ReadAllText(LegacyPathFor(slot)), DateTime.UtcNow);
@@ -126,15 +158,37 @@ public class ProfileService : MonoBehaviour
         return Profile.NewSave(Catalog, DateTime.UtcNow);
     }
 
+    private static bool TryParse(string path, out SaveDataV2 data, out string error)
+    {
+        data = null;
+        error = null;
+        try
+        {
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json)) { error = "file is empty"; return false; }
+            data = JsonUtility.FromJson<SaveDataV2>(json);
+            if (data == null) { error = "no data"; return false; }
+            return true;
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            return false;
+        }
+    }
+
     private void OnProfileChanged()
     {
+        if (!dirty) dirtySince = Time.unscaledTime;
         dirty = true;
         Changed?.Invoke();
     }
 
+    private void OnImportantChange() => urgent = true;
+
     private void LateUpdate()
     {
-        if (dirty) Save();
+        if (dirty && (urgent || Time.unscaledTime - dirtySince >= RoutineSaveDelay)) Save();
     }
 
     private void OnApplicationPause(bool paused)
