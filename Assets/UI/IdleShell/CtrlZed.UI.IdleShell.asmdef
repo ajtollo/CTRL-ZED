@@ -1,0 +1,16 @@
+{
+    "name": "CtrlZed.UI.IdleShell",
+    "rootNamespace": "CtrlZed.UI.IdleShell",
+    "references": [
+        "CtrlZed.Logic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

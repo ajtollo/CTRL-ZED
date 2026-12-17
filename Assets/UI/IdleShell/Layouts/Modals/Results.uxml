@@ -1,0 +1,40 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="resultsDim" class="modal-dim">
+        <ui:VisualElement name="resultsCard" class="panel modal">
+            <ui:Label name="resultsTitle" text="STAGE CLEAR" class="display ribbon ribbon--lime" />
+            <ui:Label name="resultsSubtitle" text="" class="modal__sub" />
+            <ui:VisualElement name="rewardRow" class="reward-row">
+                <ui:VisualElement name="rewardCoins" class="card reward-tile">
+                    <ui:VisualElement class="icon icon--coin" />
+                    <ui:Label name="resultsCoins" text="+0" class="display reward-tile__value" />
+                    <ui:Label name="resultsCoinsNote" text="coins" class="muted" />
+                </ui:VisualElement>
+                <ui:VisualElement name="rewardDrives" class="card reward-tile">
+                    <ui:VisualElement class="icon icon--drive" />
+                    <ui:Label name="resultsDrives" text="+0" class="display reward-tile__value" />
+                    <ui:Label text="drives" class="muted" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="well goal-block">
+                <ui:VisualElement class="row">
+                    <ui:Label name="goalLabel" text="NEXT GOAL" class="caption" />
+                    <ui:Label name="goalValue" text="0 / 0" class="caption" />
+                </ui:VisualElement>
+                <ui:VisualElement name="goalBar" class="bar bar--light">
+                    <ui:VisualElement class="bar__fill bar__fill--magenta" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="quickBuyList" class="goal-block" />
+            <ui:VisualElement class="modal__actions">
+                <ui:Button name="resultsSecondary" text="UPGRADES" class="btn btn--ghost">
+                    <ui:Label text="U" class="key key--corner" />
+                </ui:Button>
+                <ui:Button name="resultsPrimary" text="NEXT STAGE  ›" class="btn btn--hot">
+                    <ui:Label text="SPACE" class="key key--corner" />
+                </ui:Button>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

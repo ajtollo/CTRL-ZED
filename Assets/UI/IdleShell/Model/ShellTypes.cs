@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using CtrlZed.Logic.Economy;
+
+namespace CtrlZed.UI.IdleShell
+{
+    public enum ShipClass { Defender = 0, Enforcer = 1, Analyst = 2, Hacker = 3 }
+
+    public enum ShellTab { Upgrades = 0, Squad = 1, Os = 2, Campaign = 3 }
+
+    public enum LeaderMode { HoldCenter = 0, CircleOs = 1, Chase = 2 }
+
+    public enum OsStat { MaxHp = 0, Regen = 1 }
+
+    public enum RunEndReason { Victory, Defeat, Retreat }
+
+    /// <summary>Buy amount for the ×1 / ×10 / MAX selector.</summary>
+    public enum BuyAmount { One = 1, Ten = 10, Max = int.MaxValue }
+
+    public sealed class SaveSlotView
+    {
+        public int Index;
+        public bool IsEmpty;
+        public string StageLabel;
+        public long Power;
+        public string LastPlayed;
+    }
+
+    public sealed class ClassView
+    {
+        public ShipClass Class;
+        public string Name;
+        public string Role;
+        public bool Unlocked;
+        public bool IsLeader;
+        public int UnlockCostDrives;
+        public bool CanAffordUnlock;
+        public string[] SkillNames;
+    }
+
+    public sealed class StatView
+    {
+        public Stat Stat;
+        public string Name;
+        public int Level;
+        public string Current;
+        public string Next;
+        public int Count;          // how many levels the selected amount buys
+        public long Cost;          // total coins for Count levels (0 when Count is 0)
+        public bool Affordable;
+        public long PowerGain;
+        public string Effect;
+    }
+
+    public sealed class OsStatView
+    {
+        public OsStat Stat;
+        public string Name;
+        public int Level;
+        public string Current;
+        public string Next;
+        public int Count;
+        public long Cost;
+        public bool Affordable;
+        public long PowerGain;
+        public string Effect;
+    }
+
+    public sealed class SkillView
+    {
+        public string Name;
+        public string Rule;
+        public int Level;
+        public int NextCostDrives;
+        public bool Affordable;
+    }
+
+    public sealed class PerkView
+    {
+        public string Id;
+        public string Name;
+        public string Description;
+        public bool Unlocked;
+        public bool Available;      // false until its sector is reached
+        public int CostDrives;
+        public bool Affordable;
+    }
+
+    public sealed class StageView
+    {
+        public string Id;
+        public string Label;        // "1-4"
+        public string SectorId;
+        public bool IsBoss;
+        public bool Cleared;
+        public bool Unlocked;
+        public bool IsSelected;
+        public long RecommendedPower;
+        public int FirstClearDrives;
+    }
+
+    public sealed class SectorView
+    {
+        public string Id;
+        public string Name;
+        public string EnemyName;
+        public string EnemyClass;   // USS class suffix, e.g. "spyware"
+        public bool Unlocked;
+        public List<StageView> Stages = new List<StageView>();
+    }
+
+    public sealed class OfflineView
+    {
+        public long Coins;
+        public TimeSpan Away;
+        public TimeSpan Cap;
+        public double CoinsPerMinute;
+        public bool WasCapped;
+    }
+
+    public sealed class RunShipView
+    {
+        public ShipClass Class;
+        public float X;     // arena space, -1..1 (0 = core)
+        public float Y;
+        public float Hp01;
+        public bool Down;
+        public string[] SkillNames;
+        public float[] SkillCooldown01;  // 0 = ready
+    }
+
+    public sealed class RunEnemyView
+    {
+        public int Id;
+        public string EnemyClass;
+        public bool IsBoss;
+        public float X;     // arena space, -1..1 (0 = core)
+        public float Y;
+        public float Hp01;
+    }
+
+    /// <summary>One frame of a run, for the arena, strip and run panel.</summary>
+    public sealed class RunView
+    {
+        public string StageLabel;
+        public string SectorName;
+        public int Wave;
+        public int WaveCount;
+        public float WaveProgress01;
+        public long OsHp;
+        public long OsMaxHp;
+        public float BreachSeconds;
+        public int Speed;
+        public long CoinsEarned;
+        public int DrivesEarned;
+        public int Kills;
+        public long Power;
+        public long RecommendedPower;
+        public List<RunShipView> Ships = new List<RunShipView>();
+        public List<RunEnemyView> Enemies = new List<RunEnemyView>();
+    }
+
+    /// <summary>Things that happened during the last run tick, for one-shot effects.</summary>
+    public struct RunFx
+    {
+        public enum Kind { EnemyKilled, CoreHit, ShipShot, SkillCast, ShipDown }
+
+        public Kind Type;
+        public float X;
+        public float Y;
+        public long Amount;
+        public ShipClass Ship;
+        public string Text;
+    }
+
+    public sealed class RunResult
+    {
+        public RunEndReason Reason;
+        public string StageId;
+        public string StageLabel;
+        public long Coins;
+        public int Drives;
+        public bool FirstClear;
+        public string UnlockedSectorName;
+        public long Power;
+        public long NextRecommendedPower;  // the goal for the "next" bar
+        public string NextStageLabel;
+    }
+
+    /// <summary>A suggested purchase ("best buy") with its power gain.</summary>
+    public sealed class BestBuyView
+    {
+        public ShipClass Class;
+        public Stat Stat;
+        public string Label;
+        public long Cost;
+        public long PowerGain;
+        public bool Affordable;
+    }
+}

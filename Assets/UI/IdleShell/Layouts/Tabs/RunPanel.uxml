@@ -1,0 +1,40 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="runPage" class="page">
+        <ui:VisualElement class="notice">
+            <ui:VisualElement class="icon icon--lock" />
+            <ui:Label text="Battle is automatic. Upgrades open again when the run ends." class="notice__text" />
+        </ui:VisualElement>
+        <ui:VisualElement class="section-head">
+            <ui:Label text="LIVE SQUAD" class="section-title" />
+        </ui:VisualElement>
+        <ui:VisualElement name="liveSquad" />
+        <ui:VisualElement class="section-head">
+            <ui:Label text="THIS RUN" class="section-title" />
+        </ui:VisualElement>
+        <ui:VisualElement class="earn-grid">
+            <ui:VisualElement class="card earn-tile">
+                <ui:VisualElement class="icon icon--coin" />
+                <ui:Label name="runCoins" text="0" class="earn-tile__value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="card earn-tile">
+                <ui:VisualElement class="icon icon--drive" />
+                <ui:Label name="runDrives" text="0" class="earn-tile__value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="card earn-tile">
+                <ui:VisualElement class="icon icon--skull" />
+                <ui:Label name="runKills" text="0" class="earn-tile__value" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="well goal-block">
+            <ui:VisualElement class="row">
+                <ui:Label text="POWER vs REC." class="caption" />
+                <ui:Label name="runPowerText" text="0 / 0" class="caption" />
+            </ui:VisualElement>
+            <ui:VisualElement name="runPowerBar" class="bar bar--light">
+                <ui:VisualElement class="bar__fill" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

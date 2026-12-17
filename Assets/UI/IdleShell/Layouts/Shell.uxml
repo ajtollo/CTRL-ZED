@@ -1,0 +1,186 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Styles/Tokens.uss" />
+    <ui:Style src="../Styles/Shell.uss" />
+    <ui:Template name="UpgradesTab" src="Tabs/UpgradesTab.uxml" />
+    <ui:Template name="SquadTab" src="Tabs/SquadTab.uxml" />
+    <ui:Template name="OsTab" src="Tabs/OsTab.uxml" />
+    <ui:Template name="CampaignTab" src="Tabs/CampaignTab.uxml" />
+    <ui:Template name="RunPanel" src="Tabs/RunPanel.uxml" />
+    <ui:Template name="WelcomeBack" src="Modals/WelcomeBack.uxml" />
+    <ui:Template name="Results" src="Modals/Results.uxml" />
+    <ui:Template name="Settings" src="Modals/Settings.uxml" />
+    <ui:Template name="StartScreen" src="StartScreen.uxml" />
+
+    <ui:VisualElement name="shellRoot" class="shell-root">
+        <ui:VisualElement name="backdrop" class="backdrop" picking-mode="Ignore" />
+
+        <ui:VisualElement name="hub" class="hub">
+            <ui:VisualElement name="topBar" class="top-bar">
+                <ui:VisualElement name="logoPlate" class="panel logo-plate">
+                    <ui:Label text="CTRL-ZED" class="display logo-text" />
+                    <ui:Label name="slotLabel" text="SLOT 1" class="pill slot-pill" />
+                </ui:VisualElement>
+                <ui:VisualElement class="grow" />
+                <ui:VisualElement name="powerPlate" class="power-plate">
+                    <ui:VisualElement class="icon icon--power" />
+                    <ui:VisualElement>
+                        <ui:Label text="SQUAD POWER" class="caption caption--light" />
+                        <ui:VisualElement class="row">
+                            <ui:Label name="powerValue" text="0" class="display power-value" />
+                            <ui:Label name="powerDelta" text="+0" class="delta-pill" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="grow" />
+                <ui:VisualElement name="coinsChip" class="chip">
+                    <ui:VisualElement class="icon icon--coin" />
+                    <ui:Label name="coinsValue" text="0" class="chip__value" />
+                </ui:VisualElement>
+                <ui:VisualElement name="drivesChip" class="chip">
+                    <ui:VisualElement class="icon icon--drive" />
+                    <ui:Label name="drivesValue" text="0" class="chip__value" />
+                </ui:VisualElement>
+                <ui:Button name="settingsButton" class="icon-btn" tooltip="Settings (Esc)">
+                    <ui:VisualElement class="icon icon--gear" />
+                    <ui:Label text="ESC" class="key key--corner" />
+                </ui:Button>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="hub-body">
+                <ui:VisualElement class="hub-left">
+                    <ui:VisualElement name="arena" class="arena">
+                        <ui:VisualElement name="arenaLayer" class="arena__layer" picking-mode="Ignore" />
+                        <ui:Label name="arenaStatus" text="INTEL SECTOR · PATROLLING" class="arena-status" picking-mode="Ignore" />
+                        <ui:VisualElement name="idlePill" class="idle-pill" picking-mode="Ignore">
+                            <ui:VisualElement class="icon icon--coin icon--sm" />
+                            <ui:Label name="idleRateLabel" text="+0 / min idle" class="idle-pill__text" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="runHud" class="run-hud hidden" picking-mode="Ignore">
+                            <ui:Label name="runStageLabel" text="STAGE 1-1 · WAVE 1/6" class="run-hud__stage" />
+                            <ui:Label name="breachLabel" text="BREACH IN 0:10" class="run-hud__breach" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="strip" class="panel strip">
+                        <ui:VisualElement name="stripHub" class="strip__hub">
+                            <ui:VisualElement class="strip__title">
+                                <ui:Label name="stripSector" text="INTEL SECTOR" class="caption" />
+                                <ui:Label name="stripStage" text="STAGE 1-1" class="display strip__stage" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="stagePath" class="stage-path" />
+                            <ui:VisualElement class="strip__deploy">
+                                <ui:VisualElement class="rec-row">
+                                    <ui:Label text="REC." class="caption" />
+                                    <ui:Label name="recPower" text="0" class="rec-value" />
+                                    <ui:Label name="riskPill" text="READY" class="pill pill--lime" />
+                                </ui:VisualElement>
+                                <ui:Button name="deployButton" text="DEPLOY  ›" class="btn btn--hot btn--xl">
+                                    <ui:Label text="SPACE" class="key key--corner" />
+                                </ui:Button>
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+
+                        <ui:VisualElement name="stripRun" class="strip__run hidden">
+                            <ui:VisualElement class="run-bars">
+                                <ui:VisualElement class="run-bar-row">
+                                    <ui:Label name="waveCaption" text="WAVE 1/6" class="caption" />
+                                    <ui:VisualElement name="waveBar" class="bar bar--light">
+                                        <ui:VisualElement class="bar__fill bar__fill--violet" />
+                                    </ui:VisualElement>
+                                    <ui:Label name="waveValue" text="0%" class="run-bar-value" />
+                                </ui:VisualElement>
+                                <ui:VisualElement class="run-bar-row">
+                                    <ui:Label text="OS HP" class="caption" />
+                                    <ui:VisualElement name="osBar" class="bar bar--light">
+                                        <ui:VisualElement class="bar__fill bar__fill--cyan" />
+                                    </ui:VisualElement>
+                                    <ui:Label name="osValue" text="0 / 0" class="run-bar-value" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:VisualElement name="speedGroup" class="segmented speed-group">
+                                <ui:Button name="speed1" text="1×" class="segmented__item" />
+                                <ui:Button name="speed2" text="2×" class="segmented__item" />
+                                <ui:Button name="speed3" text="3×" class="segmented__item" />
+                                <ui:Label text="S" class="key key--corner" />
+                            </ui:VisualElement>
+                            <ui:Button name="retreatButton" text="RETREAT" class="btn btn--dark">
+                                <ui:Label text="R" class="key key--corner" />
+                            </ui:Button>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="sidePanel" class="panel side-panel">
+                    <ui:VisualElement name="tabBar" class="tab-bar">
+                        <ui:Button name="tabUpgrades" class="tab">
+                            <ui:VisualElement class="icon tab__icon icon--wrench" />
+                            <ui:Label text="UPGRADES" class="tab__label" />
+                            <ui:Label text="1" class="key key--corner" />
+                        </ui:Button>
+                        <ui:Button name="tabSquad" class="tab">
+                            <ui:VisualElement class="icon tab__icon icon--team" />
+                            <ui:Label text="SQUAD" class="tab__label" />
+                            <ui:Label text="2" class="key key--corner" />
+                        </ui:Button>
+                        <ui:Button name="tabOs" class="tab">
+                            <ui:VisualElement class="icon tab__icon icon--monitor" />
+                            <ui:Label text="OS" class="tab__label" />
+                            <ui:Label text="3" class="key key--corner" />
+                        </ui:Button>
+                        <ui:Button name="tabCampaign" class="tab">
+                            <ui:VisualElement class="icon tab__icon icon--trophy" />
+                            <ui:Label text="CAMPAIGN" class="tab__label" />
+                            <ui:Label text="4" class="key key--corner" />
+                        </ui:Button>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="tabPages" class="tab-pages">
+                        <ui:Instance template="UpgradesTab" name="pageUpgrades" class="tab-page" />
+                        <ui:Instance template="SquadTab" name="pageSquad" class="tab-page hidden" />
+                        <ui:Instance template="OsTab" name="pageOs" class="tab-page hidden" />
+                        <ui:Instance template="CampaignTab" name="pageCampaign" class="tab-page hidden" />
+                        <ui:Instance template="RunPanel" name="pageRun" class="tab-page hidden" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="overlayLayer" class="overlay-layer" picking-mode="Ignore">
+            <ui:VisualElement name="coach" class="coach hidden" picking-mode="Ignore">
+                <ui:VisualElement class="coach-dim" picking-mode="Ignore" />
+                <ui:VisualElement name="coachBubble" class="panel coach-bubble">
+                    <ui:VisualElement class="portrait pilot--analyst" />
+                    <ui:VisualElement class="coach-bubble__body">
+                        <ui:VisualElement class="row">
+                            <ui:Label text="ANALYST AIDA" class="h2 grow" />
+                            <ui:Label name="coachStep" text="1 / 3" class="pill pill--cyan" />
+                        </ui:VisualElement>
+                        <ui:Label name="coachText" text="" class="coach-bubble__text" />
+                        <ui:VisualElement class="row">
+                            <ui:VisualElement class="grow" />
+                            <ui:Button name="coachSkip" text="Skip tutorial" class="btn btn--ghost btn--sm" />
+                            <ui:Button name="coachNext" text="NEXT  ›" class="btn btn--sm" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:Instance template="WelcomeBack" name="welcomeBack" class="modal-host hidden" />
+            <ui:Instance template="Results" name="results" class="modal-host hidden" />
+            <ui:Instance template="Settings" name="settings" class="modal-host hidden" />
+
+            <ui:VisualElement name="tooltip" class="tooltip" picking-mode="Ignore">
+                <ui:Label name="tooltipTitle" text="" class="tooltip__title" />
+                <ui:Label name="tooltipPower" text="" class="tooltip__power" />
+                <ui:Label name="tooltipBody" text="" class="tooltip__body" />
+                <ui:VisualElement class="tooltip__hint">
+                    <ui:Label text="SHIFT" class="key" />
+                    <ui:Label text="+ click = ×10" class="caption" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="toastLayer" class="toast-layer" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:Instance template="StartScreen" name="startScreen" class="start-host" />
+    </ui:VisualElement>
+</ui:UXML>

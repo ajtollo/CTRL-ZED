@@ -1,0 +1,24 @@
+:root {
+    --space-900: #080C26;
+    --space-800: #11173F;
+    --space-700: #1C2360;
+    --space-600: #2A3380;
+    --ink: #121735;
+    --panel: #EEF3FF;
+    --panel-well: #DCE5FA;
+    --panel-line: #B7C3E6;
+    --muted: #5B648F;
+    --cyan: #2EE6F0;
+    --magenta: #FF4FA3;
+    --lime: #A6F04A;
+    --amber: #FFC23D;
+    --violet: #8A5CFF;
+    --red: #FF5A5F;
+    --white: #FFFFFF;
+
+    --radius-lg: 24px;
+    --radius-md: 16px;
+    --radius-sm: 10px;
+    --outline: 3px;
+    --outline-heavy: 4px;
+}

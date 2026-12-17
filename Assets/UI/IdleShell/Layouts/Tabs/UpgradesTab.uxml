@@ -1,0 +1,32 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="upgradesPage" class="page">
+        <ui:VisualElement name="classPicker" class="class-picker" />
+        <ui:VisualElement name="classHeader" class="well class-header">
+            <ui:VisualElement name="classPortrait" class="portrait" />
+            <ui:VisualElement class="grow">
+                <ui:Label name="className" text="CLASS" class="display h2" />
+                <ui:Label name="classRole" text="" class="muted" />
+            </ui:VisualElement>
+            <ui:VisualElement name="multGroup" class="segmented mult-group">
+                <ui:Button name="multX1" text="×1" class="segmented__item" />
+                <ui:Button name="multX10" text="×10" class="segmented__item" />
+                <ui:Button name="multMax" text="MAX" class="segmented__item" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:ScrollView name="upgradesScroll" class="page-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+        <ui:VisualElement class="section-head">
+            <ui:Label text="STATS" class="section-title" />
+            <ui:Label text="Hover for details · SHIFT-click buys ×10" class="hint" />
+        </ui:VisualElement>
+        <ui:VisualElement name="statList" class="stat-list" />
+        <ui:VisualElement class="divider">
+            <ui:VisualElement class="divider__line" />
+            <ui:Label text="AUTO SKILLS" class="divider__label" />
+            <ui:VisualElement class="divider__line" />
+        </ui:VisualElement>
+        <ui:VisualElement name="skillList" class="skill-list" />
+        </ui:ScrollView>
+    </ui:VisualElement>
+</ui:UXML>

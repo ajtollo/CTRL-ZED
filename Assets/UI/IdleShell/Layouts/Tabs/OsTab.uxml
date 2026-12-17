@@ -1,0 +1,29 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="osPage" class="page">
+        <ui:VisualElement class="well os-header">
+            <ui:VisualElement class="os-core-mini" />
+            <ui:VisualElement class="grow">
+                <ui:Label text="CTRL-OS CORE" class="display h2" />
+                <ui:Label text="If the core falls, the run ends." class="muted" />
+            </ui:VisualElement>
+            <ui:VisualElement>
+                <ui:Label text="OS HP" class="caption" />
+                <ui:Label name="osHpValue" text="0" class="h2" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="section-head">
+            <ui:Label text="COIN UPGRADES" class="section-title" />
+        </ui:VisualElement>
+        <ui:VisualElement name="osStatList" class="stat-list" />
+        <ui:VisualElement class="divider">
+            <ui:VisualElement class="divider__line" />
+            <ui:Label text="DRIVE PERKS" class="divider__label" />
+            <ui:VisualElement class="divider__line" />
+        </ui:VisualElement>
+        <ui:ScrollView name="perkScroll" class="page-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+            <ui:VisualElement name="perkList" />
+        </ui:ScrollView>
+    </ui:VisualElement>
+</ui:UXML>

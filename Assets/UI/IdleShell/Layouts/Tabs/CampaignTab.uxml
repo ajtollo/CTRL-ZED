@@ -1,0 +1,22 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="campaignPage" class="page">
+        <ui:VisualElement name="sectorTabs" class="sector-tabs" />
+        <ui:VisualElement class="section-head">
+            <ui:Label name="sectorTitle" text="SECTOR" class="section-title" />
+            <ui:Label name="sectorEnemy" text="" class="pill pill--magenta" />
+        </ui:VisualElement>
+        <ui:ScrollView name="stageScroll" class="page-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+            <ui:VisualElement name="stageList" />
+        </ui:ScrollView>
+        <ui:VisualElement name="endlessCard" class="card endless-card">
+            <ui:VisualElement class="icon icon--lg icon--restart" />
+            <ui:VisualElement class="grow">
+                <ui:Label text="ENDLESS" class="display h2" />
+                <ui:Label name="endlessText" text="Beat the Energy boss to unlock" class="muted" />
+            </ui:VisualElement>
+            <ui:Button name="endlessButton" text="PLAY" class="btn btn--sm btn--go" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,30 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="welcomeDim" class="modal-dim">
+        <ui:VisualElement name="welcomeCard" class="panel modal">
+            <ui:Label text="WELCOME BACK" class="display ribbon ribbon--cyan" />
+            <ui:VisualElement class="offline-art icon icon--sleep" />
+            <ui:Label text="Your squad kept patrolling while you were away." class="modal__sub" />
+            <ui:VisualElement class="row">
+                <ui:VisualElement class="icon icon--lg icon--coin" />
+                <ui:Label name="offlineCoins" text="+0" class="display modal__big" />
+            </ui:VisualElement>
+            <ui:VisualElement class="well goal-block">
+                <ui:VisualElement class="row">
+                    <ui:Label name="offlineAway" text="0h 0m away" class="caption" />
+                    <ui:Label name="offlineCap" text="cap 8h" class="caption" />
+                </ui:VisualElement>
+                <ui:VisualElement name="offlineCapBar" class="bar bar--light">
+                    <ui:VisualElement class="bar__fill bar__fill--amber" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="offlineRate" text="Rate: 0 coins / min" class="muted" />
+            <ui:VisualElement class="modal__actions">
+                <ui:Button name="collectButton" text="COLLECT" class="btn btn--go btn--xl">
+                    <ui:Label text="ENTER" class="key key--corner" />
+                </ui:Button>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

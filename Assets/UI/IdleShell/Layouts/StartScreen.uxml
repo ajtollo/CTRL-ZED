@@ -1,0 +1,23 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Styles/Tokens.uss" />
+    <ui:Style src="../Styles/Shell.uss" />
+    <ui:VisualElement name="startRoot" class="fill">
+        <ui:VisualElement name="startBackdrop" class="backdrop" picking-mode="Ignore" />
+        <ui:VisualElement class="start">
+            <ui:VisualElement class="start__left">
+                <ui:Label name="startLogo" text="CTRL-ZED" class="display start__logo" />
+                <ui:Label text="IDLE SQUAD DEFENSE" class="start__tagline" />
+                <ui:VisualElement name="startArt" class="start__art" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement class="start__right">
+                <ui:Label text="SELECT SAVE SLOT" class="section-title caption--light" />
+                <ui:VisualElement name="slotList" />
+                <ui:VisualElement class="start__footer">
+                    <ui:Button name="startSettings" text="SETTINGS" class="btn btn--ghost" />
+                    <ui:Button name="startQuit" text="QUIT TO DESKTOP" class="btn btn--dark" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label name="startVersion" text="PC · v0.6" class="start__version" />
+    </ui:VisualElement>
+</ui:UXML>

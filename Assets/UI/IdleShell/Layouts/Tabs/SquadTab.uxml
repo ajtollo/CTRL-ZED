@@ -1,0 +1,22 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../../Styles/Tokens.uss" />
+    <ui:Style src="../../Styles/Shell.uss" />
+    <ui:VisualElement name="squadPage" class="page">
+        <ui:VisualElement class="section-head">
+            <ui:Label text="SQUAD · ONE SHIP PER CLASS" class="section-title" />
+            <ui:Label name="squadCount" text="0 / 4" class="pill pill--cyan" />
+        </ui:VisualElement>
+        <ui:VisualElement name="squadGrid" class="squad-grid" />
+        <ui:VisualElement class="well">
+            <ui:VisualElement class="row">
+                <ui:Label text="LEADER MOVEMENT" class="section-title grow" />
+                <ui:VisualElement name="leaderModes" class="segmented">
+                    <ui:Button name="leaderHold" text="Hold Center" class="segmented__item" />
+                    <ui:Button name="leaderCircle" text="Circle OS" class="segmented__item" />
+                    <ui:Button name="leaderChase" text="Chase" class="segmented__item" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label text="The others follow the leader. Click a ship to make it the leader." class="hint" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,508 @@
+using System.Collections.Generic;
+using CtrlZed.Logic.Campaign;
+using CtrlZed.Logic.Economy;
+using CtrlZed.Logic.Idle;
+using UnityEngine;
+
+namespace CtrlZed.UI.IdleShell
+{
+    /// <summary>
+    /// A light 2D auto-battle used by <see cref="StubShellModel"/> so runs can be watched in the shell
+    /// before the Phase 1 battle (RunController / SquadController / OSCore) is hooked up.
+    /// Arena space: core at (0,0), edges at about ±1.
+    /// </summary>
+    internal sealed class StubRunSimulation
+    {
+        private sealed class Ship
+        {
+            public RunShipView View;
+            public float MaxHp;
+            public float Hp;
+            public float Damage;
+            public float FireInterval;
+            public float FireTimer;
+            public float Defense;
+            public float[] SkillTimers;
+            public float[] SkillCooldowns;
+            public float Angle;
+            public float X;
+            public float Y;
+            public float StealthTimer;
+        }
+
+        private sealed class Enemy
+        {
+            public RunEnemyView View;
+            public float Hp;
+            public float MaxHp;
+            public float Speed;
+            public float StunTimer;
+            public float Attack;
+            public float ContactTimer;
+        }
+
+        private const float SpawnRadius = 1.2f;
+        private const float CoreRadius = 0.14f;
+        private const float ShipRange = 0.75f;
+        private const float BreachInterval = 14f;
+
+        public readonly RunView View = new RunView();
+        public readonly StageInfo Stage;
+        public readonly bool Endless;
+
+        private readonly StubShellModel _model;
+        private readonly List<Ship> _ships = new List<Ship>();
+        private readonly List<Enemy> _enemies = new List<Enemy>();
+        private readonly float _strength;       // power / recommended, clamped
+        private readonly string _enemyClass;
+        private readonly long _coinsPerKill;
+        private readonly bool _bossStage;
+        private readonly float _osRegen;
+        private readonly float _bossDamageMult;
+        private readonly float _breachInterval;
+        private readonly float _coinMult;
+
+        private int _killsThisWave;
+        private int _killsNeeded;
+        private float _spawnTimer;
+        private float _spawnInterval;
+        private bool _bossSpawned;
+        private float _osHp;
+        private float _time;
+        private int _nextEnemyId;
+        private readonly EndlessScalingConfig _endlessConfig = new EndlessScalingConfig();
+
+        public StubRunSimulation(StubShellModel model, StageInfo stage, StubCatalog.SectorDef sector, string label, int globalIndex, bool endless)
+        {
+            _model = model;
+            Stage = stage;
+            Endless = endless;
+            _bossStage = stage.IsBoss && !endless;
+            _enemyClass = sector.EnemyClass;
+
+            long power = model.Power;
+            long rec = stage.RecommendedPower;
+            _strength = Mathf.Clamp(power / (float)Mathf.Max(1, rec), 0.25f, 4f);
+            _coinsPerKill = 6 + 4 * globalIndex;
+            _coinMult = model.HasPerk("coin_magnet") ? 1.15f : 1f;
+            bool bane = model.HasPerk(sector.EnemyClass + "_bane");
+            _bossDamageMult = bane ? 1.25f : 1f;
+            _breachInterval = BreachInterval * (model.HasPerk("slow_breach") ? 1.2f : 1f);
+
+            View.StageLabel = label;
+            View.SectorName = sector.Name;
+            View.Wave = 1;
+            View.WaveCount = endless ? 0 : (_bossStage ? 4 : 5);
+            View.OsMaxHp = model.OsMaxHp;
+            View.OsHp = View.OsMaxHp;
+            View.Speed = 1;
+            View.BreachSeconds = _breachInterval;
+            View.Power = power;
+            View.RecommendedPower = rec;
+            _osHp = View.OsMaxHp;
+            _osRegen = (float)model.OsRegen;
+
+            int slot = 0;
+            foreach (StubCatalog.ClassDef def in StubCatalog.Classes)
+            {
+                if (!model.IsUnlocked(def.Class)) continue;
+                ShipStats stats = model.GetShipStats(def.Class);
+                var ship = new Ship
+                {
+                    View = new RunShipView
+                    {
+                        Class = def.Class,
+                        Hp01 = 1,
+                        SkillNames = def.Skills,
+                        SkillCooldown01 = new float[def.Skills.Length],
+                    },
+                    MaxHp = (float)stats.Health,
+                    Hp = (float)stats.Health,
+                    Damage = 34f * _strength * (float)(stats.Attack / 12.0) * _bossDamageMult,
+                    FireInterval = 0.9f / (float)stats.FireRate,
+                    Defense = (float)stats.Defense,
+                    SkillTimers = new float[def.Skills.Length],
+                    SkillCooldowns = new float[def.Skills.Length],
+                    Angle = slot * Mathf.PI * 0.5f,
+                };
+                ship.X = ship.View.X = Mathf.Cos(ship.Angle) * 0.45f;
+                ship.Y = ship.View.Y = Mathf.Sin(ship.Angle) * 0.45f;
+                for (int i = 0; i < def.Skills.Length; i++)
+                {
+                    int level = model.GetSkillLevel(def.Class, i);
+                    ship.SkillCooldowns[i] = Mathf.Max(4f, 11f - level) + i * 2f;
+                    ship.SkillTimers[i] = ship.SkillCooldowns[i] * 0.5f;
+                }
+                _ships.Add(ship);
+                View.Ships.Add(ship.View);
+                slot++;
+            }
+
+            BeginWave();
+        }
+
+        /// <summary>Advances the battle. Returns an end reason when the run is over.</summary>
+        public RunEndReason? Tick(float dt, List<RunFx> fx)
+        {
+            // Sub-step so 3× speed stays stable.
+            while (dt > 0f)
+            {
+                float step = Mathf.Min(dt, 0.05f);
+                dt -= step;
+                RunEndReason? end = Step(step, fx);
+                if (end.HasValue) return end;
+            }
+            return null;
+        }
+
+        private RunEndReason? Step(float dt, List<RunFx> fx)
+        {
+            _time += dt;
+
+            // OS regen and breach timer.
+            _osHp = Mathf.Min(View.OsMaxHp, _osHp + _osRegen * dt);
+            View.BreachSeconds -= dt;
+            if (View.BreachSeconds <= 0f)
+            {
+                View.BreachSeconds = _breachInterval;
+                float breach = View.OsMaxHp * 0.07f / Mathf.Sqrt(_strength);
+                HitCore(breach, fx);
+            }
+
+            SpawnEnemies(dt);
+            MoveShips(dt);
+            MoveEnemies(dt, fx);
+            ShipsFire(dt, fx);
+            CastSkills(dt, fx);
+
+            View.OsHp = Mathf.Max(0, Mathf.RoundToInt(_osHp));
+            if (_osHp <= 0f) return RunEndReason.Defeat;
+
+            bool anyAlive = false;
+            foreach (Ship s in _ships) anyAlive |= !s.View.Down;
+            if (!anyAlive) return RunEndReason.Defeat;
+
+            // Wave progress.
+            View.WaveProgress01 = _bossStage && IsBossWave
+                ? (_bossSpawned && _enemies.Count == 0 ? 1f : BossProgress())
+                : Mathf.Clamp01(_killsThisWave / (float)_killsNeeded);
+
+            bool waveDone = IsBossWave ? _bossSpawned && _enemies.Count == 0 : _killsThisWave >= _killsNeeded;
+            if (waveDone)
+            {
+                if (!Endless && View.Wave >= View.WaveCount)
+                {
+                    if (_enemies.Count == 0) return RunEndReason.Victory;
+                }
+                else
+                {
+                    View.Wave++;
+                    BeginWave();
+                }
+            }
+            return null;
+        }
+
+        private bool IsBossWave => _bossStage ? View.Wave == View.WaveCount : (Endless && EndlessScaling.IsBossWave(View.Wave));
+
+        private float BossProgress()
+        {
+            foreach (Enemy e in _enemies)
+                if (e.View.IsBoss) return 1f - e.Hp / e.MaxHp;
+            return _bossSpawned ? 1f : 0f;
+        }
+
+        private void BeginWave()
+        {
+            _killsThisWave = 0;
+            _bossSpawned = false;
+            if (Endless)
+            {
+                EndlessWaveParams p = EndlessScaling.GetWave(View.Wave, _endlessConfig);
+                _killsNeeded = Mathf.Max(4, p.RequiredKills / 2);
+                _spawnInterval = Mathf.Max(0.35f, p.SpawnInterval * 0.7f);
+            }
+            else
+            {
+                _killsNeeded = 6 + View.Wave * 2;
+                _spawnInterval = Mathf.Max(0.45f, 1.3f - View.Wave * 0.12f);
+            }
+            _spawnTimer = 0.5f;
+        }
+
+        private void SpawnEnemies(float dt)
+        {
+            if (IsBossWave)
+            {
+                if (_bossSpawned) return;
+                _bossSpawned = true;
+                Spawn(boss: true);
+                return;
+            }
+            int pending = _killsNeeded - _killsThisWave - _enemies.Count;
+            if (pending <= 0) return;
+            _spawnTimer -= dt;
+            if (_spawnTimer > 0f) return;
+            _spawnTimer = _spawnInterval;
+            Spawn(boss: false);
+        }
+
+        private void Spawn(bool boss)
+        {
+            float angle = Random.Range(0f, Mathf.PI * 2f);
+            float waveScale = Endless ? 1f + View.Wave * 0.08f : 1f + View.Wave * 0.05f;
+            float hp = (boss ? 1200f : 100f) * waveScale;
+            var enemy = new Enemy
+            {
+                View = new RunEnemyView
+                {
+                    Id = _nextEnemyId++,
+                    EnemyClass = boss ? "boss" : _enemyClass,
+                    IsBoss = boss,
+                    X = Mathf.Cos(angle) * SpawnRadius,
+                    Y = Mathf.Sin(angle) * SpawnRadius,
+                    Hp01 = 1f,
+                },
+                Hp = hp,
+                MaxHp = hp,
+                Speed = (boss ? 0.05f : Random.Range(0.08f, 0.13f)) * (Endless ? 1f + View.Wave * 0.01f : 1f),
+                Attack = boss ? 0.08f : 0.06f,
+            };
+            _enemies.Add(enemy);
+            View.Enemies.Add(enemy.View);
+        }
+
+        private void MoveShips(float dt)
+        {
+            LeaderMode mode = _model.LeaderMode;
+            ShipClass leader = _model.Leader;
+            Enemy nearestToCore = NearestEnemy(0, 0, 10f);
+            for (int i = 0; i < _ships.Count; i++)
+            {
+                Ship s = _ships[i];
+                float targetX, targetY;
+                switch (mode)
+                {
+                    case LeaderMode.HoldCenter:
+                        targetX = Mathf.Cos(s.Angle) * 0.3f;
+                        targetY = Mathf.Sin(s.Angle) * 0.3f;
+                        break;
+                    case LeaderMode.Chase when nearestToCore != null:
+                        float offset = s.View.Class == leader ? 0f : 0.15f;
+                        targetX = nearestToCore.View.X * 0.7f + Mathf.Cos(s.Angle) * offset;
+                        targetY = nearestToCore.View.Y * 0.7f + Mathf.Sin(s.Angle) * offset;
+                        break;
+                    default:
+                        float a = s.Angle + _time * 0.35f;
+                        targetX = Mathf.Cos(a) * 0.45f;
+                        targetY = Mathf.Sin(a) * 0.45f;
+                        break;
+                }
+                s.X = Mathf.MoveTowards(s.X, targetX, dt * 0.8f);
+                s.Y = Mathf.MoveTowards(s.Y, targetY, dt * 0.8f);
+                s.View.X = s.X;
+                s.View.Y = s.Y;
+                if (s.StealthTimer > 0) s.StealthTimer -= dt;
+            }
+        }
+
+        private void MoveEnemies(float dt, List<RunFx> fx)
+        {
+            for (int i = _enemies.Count - 1; i >= 0; i--)
+            {
+                Enemy e = _enemies[i];
+                if (e.StunTimer > 0f)
+                {
+                    e.StunTimer -= dt;
+                    continue;
+                }
+                Vector2 pos = new Vector2(e.View.X, e.View.Y);
+                float dist = pos.magnitude;
+                if (dist <= CoreRadius + (e.View.IsBoss ? 0.12f : 0f))
+                {
+                    if (e.View.IsBoss)
+                    {
+                        e.ContactTimer -= dt;
+                        if (e.ContactTimer <= 0f)
+                        {
+                            e.ContactTimer = 1f;
+                            HitCore(View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength), fx);
+                        }
+                        continue;
+                    }
+                    // Leak: hits the core and is gone (not a kill).
+                    HitCore(View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength), fx);
+                    RemoveEnemy(i);
+                    continue;
+                }
+                Vector2 next = pos - pos / dist * e.Speed * dt;
+                e.View.X = next.x;
+                e.View.Y = next.y;
+
+                // Touching a ship chips its hull.
+                foreach (Ship s in _ships)
+                {
+                    if (s.View.Down || s.StealthTimer > 0f) continue;
+                    float dx = s.X - e.View.X, dy = s.Y - e.View.Y;
+                    if (dx * dx + dy * dy > 0.02f) continue;
+                    float dmg = Mathf.Max(1f, s.MaxHp * 0.09f / _strength - s.Defense * 0.2f) * dt;
+                    s.Hp -= dmg;
+                    if (s.Hp <= 0f)
+                    {
+                        s.Hp = 0f;
+                        s.View.Down = true;
+                        fx.Add(new RunFx { Type = RunFx.Kind.ShipDown, Ship = s.View.Class, X = s.X, Y = s.Y });
+                    }
+                    s.View.Hp01 = s.Hp / s.MaxHp;
+                }
+            }
+        }
+
+        private void ShipsFire(float dt, List<RunFx> fx)
+        {
+            foreach (Ship s in _ships)
+            {
+                if (s.View.Down) continue;
+                s.FireTimer -= dt;
+                if (s.FireTimer > 0f) continue;
+                Enemy target = NearestEnemy(s.X, s.Y, ShipRange);
+                if (target == null) continue;
+                s.FireTimer = s.FireInterval;
+                DamageEnemy(target, s.Damage, s, fx);
+            }
+        }
+
+        private void CastSkills(float dt, List<RunFx> fx)
+        {
+            foreach (Ship s in _ships)
+            {
+                if (s.View.Down) continue;
+                for (int i = 0; i < s.SkillTimers.Length; i++)
+                {
+                    s.SkillTimers[i] = Mathf.Max(0f, s.SkillTimers[i] - dt);
+                    s.View.SkillCooldown01[i] = s.SkillTimers[i] / s.SkillCooldowns[i];
+                    if (s.SkillTimers[i] > 0f || !SkillWants(s, i)) continue;
+                    s.SkillTimers[i] = s.SkillCooldowns[i];
+                    ApplySkill(s, i, fx);
+                    fx.Add(new RunFx { Type = RunFx.Kind.SkillCast, Ship = s.View.Class, X = s.X, Y = s.Y, Text = s.View.SkillNames[i], Amount = i });
+                }
+            }
+        }
+
+        private bool SkillWants(Ship s, int index)
+        {
+            int near = CountEnemiesNear(s.X, s.Y, 0.35f);
+            switch (s.View.Class)
+            {
+                case ShipClass.Defender:
+                    return index == 0 ? LowestAlly() is Ship low && low.Hp / low.MaxHp < 0.6f : near >= 2;
+                case ShipClass.Enforcer:
+                    return index == 0 ? NearestEnemy(s.X, s.Y, ShipRange) != null : near >= 3;
+                case ShipClass.Analyst:
+                    return index == 0 ? _enemies.Count > 0 : _enemies.Count < 2 && !(IsBossWave && _bossSpawned);
+                default:
+                    return index == 0 ? s.Hp / s.MaxHp < 0.4f : near >= 3;
+            }
+        }
+
+        private void ApplySkill(Ship s, int index, List<RunFx> fx)
+        {
+            switch (s.View.Class)
+            {
+                case ShipClass.Defender when index == 0:
+                    Ship low = LowestAlly();
+                    if (low != null) { low.Hp = Mathf.Min(low.MaxHp, low.Hp + low.MaxHp * 0.3f); low.View.Hp01 = low.Hp / low.MaxHp; }
+                    break;
+                case ShipClass.Defender:
+                    _osHp = Mathf.Min(View.OsMaxHp, _osHp + View.OsMaxHp * 0.03f);
+                    break;
+                case ShipClass.Enforcer when index == 0:
+                    Enemy tough = Toughest(s.X, s.Y, ShipRange);
+                    if (tough != null) DamageEnemy(tough, tough.MaxHp * 0.25f, s, fx);
+                    break;
+                case ShipClass.Enforcer:
+                    foreach (Enemy e in _enemies)
+                        if (Dist2(e.View.X, e.View.Y, s.X, s.Y) < 0.16f) e.StunTimer = 2f;
+                    break;
+                case ShipClass.Analyst:
+                    foreach (Ship ally in _ships) ally.FireTimer = 0f;
+                    break;
+                default:
+                    if (index == 0) s.StealthTimer = 3f;
+                    else { s.X = -s.X * 0.5f; s.Y = -s.Y * 0.5f; s.View.X = s.X; s.View.Y = s.Y; }
+                    break;
+            }
+        }
+
+        private void DamageEnemy(Enemy target, float damage, Ship from, List<RunFx> fx)
+        {
+            target.Hp -= damage;
+            target.View.Hp01 = Mathf.Clamp01(target.Hp / target.MaxHp);
+            fx.Add(new RunFx { Type = RunFx.Kind.ShipShot, Ship = from.View.Class, X = target.View.X, Y = target.View.Y, Amount = Mathf.RoundToInt(damage) });
+            if (target.Hp > 0f) return;
+
+            int index = _enemies.IndexOf(target);
+            long coins = (long)Mathf.Round(_coinsPerKill * (target.View.IsBoss ? 20 : 1) * _coinMult);
+            View.CoinsEarned += coins;
+            View.Kills++;
+            _killsThisWave++;
+            fx.Add(new RunFx { Type = RunFx.Kind.EnemyKilled, X = target.View.X, Y = target.View.Y, Amount = coins });
+            if (index >= 0) RemoveEnemy(index);
+        }
+
+        private void HitCore(float damage, List<RunFx> fx)
+        {
+            _osHp -= damage;
+            fx.Add(new RunFx { Type = RunFx.Kind.CoreHit, Amount = Mathf.RoundToInt(damage) });
+        }
+
+        private void RemoveEnemy(int index)
+        {
+            View.Enemies.Remove(_enemies[index].View);
+            _enemies.RemoveAt(index);
+        }
+
+        private Enemy NearestEnemy(float x, float y, float range)
+        {
+            Enemy best = null;
+            float bestD = range * range;
+            foreach (Enemy e in _enemies)
+            {
+                float d = Dist2(e.View.X, e.View.Y, x, y);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        private Enemy Toughest(float x, float y, float range)
+        {
+            Enemy best = null;
+            foreach (Enemy e in _enemies)
+                if (Dist2(e.View.X, e.View.Y, x, y) < range * range && (best == null || e.Hp > best.Hp)) best = e;
+            return best;
+        }
+
+        private int CountEnemiesNear(float x, float y, float range)
+        {
+            int n = 0;
+            foreach (Enemy e in _enemies)
+                if (Dist2(e.View.X, e.View.Y, x, y) < range * range) n++;
+            return n;
+        }
+
+        private Ship LowestAlly()
+        {
+            Ship best = null;
+            foreach (Ship s in _ships)
+                if (!s.View.Down && (best == null || s.Hp / s.MaxHp < best.Hp / best.MaxHp)) best = s;
+            return best;
+        }
+
+        private static float Dist2(float ax, float ay, float bx, float by)
+        {
+            float dx = ax - bx, dy = ay - by;
+            return dx * dx + dy * dy;
+        }
+
+    }
+}
