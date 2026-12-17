@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CtrlZed.Logic.Campaign;
+using CtrlZed.Logic.Combat;
 using CtrlZed.Logic.Economy;
 using CtrlZed.Logic.Idle;
 using UnityEngine;
@@ -59,31 +60,13 @@ namespace CtrlZed.UI.IdleShell
             public float Damage;
         }
 
-        // Mirror of CtrlZed.Logic.Combat.EnemyTactics (Phase 1, not on this branch yet).
-        // Switch to the real class once it lands; the rules below are copied from it.
-        internal enum EnemyRole { Charger = 0, Shooter = 1, Siege = 2 }
+        // Enemy movement and firing come from the real battle's rules (CtrlZed.Logic.Combat.EnemyTactics).
+        // Its distances are in world units; this arena is world / WorldPerArena.
+        private static float AggroFor(EnemyRole role, float attackRange) =>
+            (float)EnemyTactics.AggroRange(role, AggroRange * WorldPerArena, attackRange * WorldPerArena) / WorldPerArena;
 
-        private static class Tactics
-        {
-            public const float HoldFraction = 0.85f;
-            public const float AggroMargin = 1f / WorldPerArena;
-            public static bool IsRanged(EnemyRole r) => r != EnemyRole.Charger;
-            public static bool TargetsShips(EnemyRole r) => r != EnemyRole.Siege;
-
-            public static float AggroRange(EnemyRole r, float baseAggro, float attackRange) =>
-                r == EnemyRole.Siege ? 0f : r == EnemyRole.Shooter ? Mathf.Max(baseAggro, attackRange + AggroMargin) : baseAggro;
-
-            /// <summary>True = advance. Chargers go to contact (all the way into the core, so they leak);
-            /// ranged enemies stop at HoldFraction of range and hold until the target leaves range.</summary>
-            public static bool Advance(EnemyRole r, float distance, float attackRange, float contactStop, bool targetIsCore, bool holding)
-            {
-                if (!IsRanged(r)) return distance > (targetIsCore ? 0f : contactStop);
-                return distance > (holding ? attackRange : attackRange * HoldFraction);
-            }
-
-            public static bool CanFire(EnemyRole r, float distance, float attackRange) =>
-                IsRanged(r) && attackRange > 0f && distance <= attackRange;
-        }
+        private static bool Advances(Enemy e, float distance, float contactStop, bool targetIsCore) =>
+            EnemyTactics.Move(e.Role, distance, e.AttackRange, contactStop, targetIsCore, e.Holding) == EnemyMove.Advance;
 
         private const float SpawnRadius = 1.2f;
         private const float CoreRadius = 0.14f;
@@ -439,8 +422,8 @@ namespace CtrlZed.UI.IdleShell
                 if (e.RetargetTimer <= 0f || (e.Target != null && !CanTarget(e.Target)))
                 {
                     e.RetargetTimer = RetargetInterval;
-                    e.Target = Tactics.TargetsShips(e.Role)
-                        ? NearestTargetableShip(pos, Tactics.AggroRange(e.Role, AggroRange, e.AttackRange))
+                    e.Target = EnemyTactics.TargetsShips(e.Role)
+                        ? NearestTargetableShip(pos, AggroFor(e.Role, e.AttackRange))
                         : null;
                 }
 
@@ -450,21 +433,22 @@ namespace CtrlZed.UI.IdleShell
                 float d = to.magnitude;
                 float contactStop = ContactDistance * 0.85f;
                 Vector2 next = pos;
-                if (Tactics.Advance(e.Role, d, e.AttackRange, contactStop, targetIsCore, e.Holding))
+                if (Advances(e, d, contactStop, targetIsCore))
                 {
                     e.Holding = false;
-                    float stopAt = Tactics.IsRanged(e.Role) ? e.AttackRange * Tactics.HoldFraction : (targetIsCore ? 0f : contactStop);
+                    float stopAt = EnemyTactics.IsRanged(e.Role) ? e.AttackRange * (float)EnemyTactics.HoldFraction : (targetIsCore ? 0f : contactStop);
                     float travel = Mathf.Min(e.Speed * dt, Mathf.Max(0f, d - stopAt));
                     if (d > 0.0001f) next = pos + to / d * travel;
-                    // Reached the hold point this step: hold from here (hysteresis starts now).
-                    if (Tactics.IsRanged(e.Role) && d - travel <= stopAt + 0.0001f) e.Holding = true;
+                    // Reached the hold point this step: hold from here. The stub can land exactly on the point,
+                    // where float error would otherwise keep Move() returning Advance.
+                    if (EnemyTactics.IsRanged(e.Role) && d - travel <= stopAt + 0.0001f) e.Holding = true;
                 }
-                else if (Tactics.IsRanged(e.Role)) e.Holding = true;
+                else if (EnemyTactics.IsRanged(e.Role)) e.Holding = true;
                 e.View.X = next.x;
                 e.View.Y = next.y;
 
                 // Ranged: fire whenever the target is in range (straight shots, not homing).
-                if (Tactics.CanFire(e.Role, d, e.AttackRange))
+                if (EnemyTactics.CanFire(e.Role, d, e.AttackRange))
                 {
                     e.FireTimer -= dt;
                     if (e.FireTimer <= 0f)
