@@ -22,7 +22,7 @@
             <ui:Label text="DRIVE PERKS" class="divider__label" />
             <ui:VisualElement class="divider__line" />
         </ui:VisualElement>
-        <ui:ScrollView name="perkScroll" class="page-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+        <ui:ScrollView name="perkScroll" class="page-scroll" vertical-scroller-visibility="Auto" horizontal-scroller-visibility="Hidden">
             <ui:VisualElement name="perkList" />
         </ui:ScrollView>
     </ui:VisualElement>

@@ -19,8 +19,9 @@ namespace CtrlZed.UI.IdleShell
         private readonly Action<ShellSfx.Ui> _sfx;
 
         // chip
-        private readonly VisualElement _chip, _chipAvatar, _chipArt, _chipXpFill;
+        private readonly VisualElement _chip, _chipAvatar, _chipArt;
         private readonly Label _chipName, _chipRank, _chipLevel, _chipBadge;
+        private readonly XpRing _chipRing = new();
 
         // dialogs
         private readonly VisualElement _cmdHost, _cmdCard, _achHost, _achCard;
@@ -37,11 +38,12 @@ namespace CtrlZed.UI.IdleShell
             _chip = Ui.Q<VisualElement>(root, "commanderChip");
             _chipAvatar = Ui.Q<VisualElement>(root, "chipAvatar");
             _chipArt = Ui.Q<VisualElement>(root, "chipAvatarArt");
-            _chipXpFill = Ui.Q<VisualElement>(root, "chipXp").Q(className: "bar__fill");
             _chipName = Ui.Q<Label>(root, "chipName");
             _chipRank = Ui.Q<Label>(root, "chipRank");
             _chipLevel = Ui.Q<Label>(root, "chipLevel");
             _chipBadge = Ui.Q<Label>(root, "chipBadge");
+            _chipRing.AddToClassList("xp-ring--chip");
+            _chipAvatar.Insert(0, _chipRing);
             _chip.RegisterCallback<ClickEvent>(_ => OpenCommander());
             _ctx.AttachTooltip(_chip, () => ("COMMANDER", "", "Your level, rank, career and achievements."));
 
@@ -83,8 +85,7 @@ namespace CtrlZed.UI.IdleShell
             _chipRank.text = c.RankLabel;
             _chipLevel.text = $"LV {c.Level}";
             SetArt(_chipArt, c.AvatarClass);
-            SetRank(_chipAvatar, c.RankIndex);
-            _chipXpFill.style.width = Length.Percent(XpPercent(c));
+            _chipRing.Progress = XpPercent(c) / 100f;
             _chipBadge.text = c.AchievementsClaimable.ToString();
             Ui.Show(_chipBadge, c.AchievementsClaimable > 0);
         }
@@ -153,7 +154,7 @@ namespace CtrlZed.UI.IdleShell
             else _ticker.Resume();
         }
 
-        // ------------------------------------------------------------------ Commander dialog
+        // ------------------------------------------------------------------ Commander dialog (Figma 11)
 
         private void BuildCommander()
         {
@@ -161,19 +162,12 @@ namespace CtrlZed.UI.IdleShell
             if (c == null) return;
             VisualElement body = Body(_cmdCard);
 
-            // hero: avatar, name, tags, XP
-            VisualElement hero = Ui.El("well", "cmd-hero");
-            VisualElement avatar = Ui.El("cmd-avatar", "cmd-avatar--big");
-            SetRank(avatar, c.RankIndex);
-            VisualElement art = Ui.El("cmd-avatar__art");
-            SetArt(art, c.AvatarClass);
-            avatar.Add(art);
-            avatar.Add(Ui.Text($"LV {c.Level}", "cmd-level"));
-            hero.Add(avatar);
+            // hero: avatar in the XP ring, then name, tags and XP (no box behind it)
+            VisualElement hero = Ui.El("cmd-hero");
+            hero.Add(Avatar(c, "cmd-avatar--big", "xp-ring--big"));
 
             VisualElement id = Ui.El("cmd-hero__body");
-            VisualElement nameRow = Ui.El("row");
-            nameRow.style.alignItems = Align.Center;
+            VisualElement nameRow = Ui.El("cmd-name-row");
             if (_editingName)
             {
                 var field = new TextField { value = c.Name, maxLength = 16 };
@@ -183,25 +177,25 @@ namespace CtrlZed.UI.IdleShell
                     if (e.keyCode == UnityEngine.KeyCode.Return || e.keyCode == UnityEngine.KeyCode.KeypadEnter) SaveName(field.value);
                 });
                 nameRow.Add(field);
-                nameRow.Add(Ui.Btn("SAVE", () => SaveName(field.value), "btn", "btn--go", "btn--sm"));
+                nameRow.Add(Ui.Btn("SAVE", () => SaveName(field.value), "cmd-edit", "cmd-edit--save"));
                 field.schedule.Execute(() => field.Focus()).StartingIn(30);
             }
             else
             {
                 nameRow.Add(Ui.Text(c.Name, "display", "cmd-name"));
-                nameRow.Add(Ui.Btn("EDIT", () => { _editingName = true; _sfx?.Invoke(ShellSfx.Ui.Click); BuildCommander(); }, "btn", "btn--ghost", "btn--sm"));
+                nameRow.Add(Ui.Btn("EDIT", () => { _editingName = true; _sfx?.Invoke(ShellSfx.Ui.Click); BuildCommander(); }, "cmd-edit"));
             }
             id.Add(nameRow);
 
             VisualElement tags = Ui.El("cmd-tags");
-            tags.Add(Ui.Text(c.RankLabel, "pill", "rank-pill"));
-            tags.Add(Ui.Text($"SLOT {c.Slot}", "pill"));
-            tags.Add(Ui.Text($"OFFLINE CAP {c.OfflineCapHours:0}H", "pill", "pill--muted"));
+            tags.Add(Ui.Text(c.RankLabel, "cmd-tag", "cmd-tag--rank"));
+            tags.Add(Ui.Text($"SLOT {c.Slot}", "cmd-tag"));
+            tags.Add(Ui.Text($"OFFLINE CAP {c.OfflineCapHours:0}H", "cmd-tag"));
             id.Add(tags);
 
             VisualElement xpHead = Ui.El("cmd-xp-head");
-            xpHead.Add(Ui.Text("XP", "caption"));
-            xpHead.Add(Ui.Text(c.IsMaxLevel ? "MAX LEVEL" : $"{Fmt.Number(c.XpIntoLevel)} / {Fmt.Number(c.XpForNext)}", "caption"));
+            xpHead.Add(Ui.Text("XP", "display", "cmd-xp-head__label"));
+            xpHead.Add(Ui.Text(c.IsMaxLevel ? "MAX LEVEL" : $"{Fmt.Number(c.XpIntoLevel)} / {Fmt.Number(c.XpForNext)}", "cmd-xp-head__value"));
             id.Add(xpHead);
             VisualElement xp = Ui.Bar("bar__fill--cyan");
             xp.AddToClassList("cmd-xp");
@@ -209,12 +203,12 @@ namespace CtrlZed.UI.IdleShell
             id.Add(xp);
             id.Add(Ui.Text(c.IsMaxLevel
                 ? "Top rank reached. Thanks for defending the OS, Commander."
-                : $"{Fmt.Number(c.XpForNext - c.XpIntoLevel)} XP to LV {c.Level + 1} (+{Fmt.Number(c.CoinsForNextLevel)} coins) · earn XP by clearing stages, beating par and destroying viruses",
-                "modal__sub"));
+                : $"{Fmt.Number(c.XpForNext - c.XpIntoLevel)} XP to LV {c.Level + 1} (+{Fmt.Number(c.CoinsForNextLevel)} coins)  ·  earn XP by clearing stages",
+                "cmd-xp-note"));
             hero.Add(id);
             body.Add(hero);
 
-            // career
+            // career: 3 x 3 tiles
             VisualElement career = Section(body, "CAREER", c.SinceUtc is DateTime since ? $"since {since.ToLocalTime():MMM yyyy}" : "");
             VisualElement grid = Ui.El("cmd-grid");
             Stat(grid, Fmt.Number(c.Power), "TOTAL POWER");
@@ -228,7 +222,7 @@ namespace CtrlZed.UI.IdleShell
             Stat(grid, Fmt.Number(c.LifetimeCoins), "COINS EARNED");
             career.Add(grid);
 
-            // recent achievements: ready to claim first, then the closest to done
+            // three achievements: ready to claim first, then the closest to done
             VisualElement ach = Section(body, "ACHIEVEMENTS", $"{c.AchievementsUnlocked} / {c.AchievementsTotal} unlocked");
             var all = new List<AchievementView>(_model.GetAchievements());
             all.RemoveAll(a => a.Hidden || a.Claimed);
@@ -237,18 +231,11 @@ namespace CtrlZed.UI.IdleShell
                 if (a.Claimable != b.Claimable) return a.Claimable ? -1 : 1;
                 return (b.Progress / (double)b.Target).CompareTo(a.Progress / (double)a.Target);
             });
-            for (int i = 0; i < Math.Min(3, all.Count); i++) ach.Add(Row(all[i], BuildCommander));
-            if (all.Count == 0) ach.Add(Ui.Text("Every achievement here is claimed. More arrive with new features.", "modal__sub"));
+            for (int i = 0; i < Math.Min(3, all.Count); i++) ach.Add(CompactRow(all[i]));
+            if (all.Count == 0) ach.Add(Ui.Text("Every achievement here is claimed. More arrive with new features.", "cmd-xp-note"));
 
-            // actions
-            VisualElement actions = Ui.El("cmd-actions");
-            Button open = Ui.Btn(c.AchievementsClaimable > 0 ? $"ACHIEVEMENTS · {c.AchievementsClaimable}" : "ACHIEVEMENTS", OpenAchievements, "btn", "btn--dark");
-            actions.Add(open);
-            Button close = Ui.Btn("CLOSE", CloseAll, "btn", "btn--go");
-            close.Add(Ui.Text("ESC", "key", "key--corner"));
-            actions.Add(close);
-            body.Add(actions);
-            Ui.FixBadgedButtons(actions);
+            body.Add(Actions(
+                Ui.Btn(c.AchievementsClaimable > 0 ? $"ACHIEVEMENTS · {c.AchievementsClaimable}" : "ACHIEVEMENTS", OpenAchievements, "btn", "btn--dark")));
         }
 
         private void SaveName(string name)
@@ -264,7 +251,7 @@ namespace CtrlZed.UI.IdleShell
             RefreshChip();
         }
 
-        // ------------------------------------------------------------------ Achievements dialog
+        // ------------------------------------------------------------------ Achievements dialog (Figma 13)
 
         private void BuildAchievements()
         {
@@ -274,13 +261,14 @@ namespace CtrlZed.UI.IdleShell
             IReadOnlyList<AchievementView> all = _model.GetAchievements();
 
             // summary: count, milestone bar, claim all
-            VisualElement summary = Ui.El("well", "ach-summary");
-            VisualElement count = Ui.El();
-            count.Add(Ui.Text($"{c.AchievementsUnlocked} / {c.AchievementsTotal}", "display", "ach-summary__count"));
-            count.Add(Ui.Text("UNLOCKED", "caption"));
+            VisualElement summary = Ui.El("ach-summary");
+            VisualElement count = Ui.El("ach-summary__count");
+            count.Add(Ui.Text($"{c.AchievementsUnlocked} / {c.AchievementsTotal}", "display", "ach-summary__value"));
+            count.Add(Ui.Text("UNLOCKED", "cmd-label"));
             summary.Add(count);
             VisualElement mid = Ui.El("ach-summary__body");
             VisualElement bar = Ui.Bar("bar__fill--amber");
+            bar.AddToClassList("ach-summary__bar");
             int prevMilestone = Math.Max(0, c.NextMilestoneAt - 4);
             double into = c.NextMilestoneAt > prevMilestone ? (c.AchievementsUnlocked - prevMilestone) / (double)(c.NextMilestoneAt - prevMilestone) : 1;
             bar.Q(className: "bar__fill").style.width = Length.Percent((float)(Math.Clamp(into, 0, 1) * 100));
@@ -288,47 +276,42 @@ namespace CtrlZed.UI.IdleShell
             string ready = c.AchievementsClaimable > 0 ? $" · {c.AchievementsClaimable} reward{(c.AchievementsClaimable == 1 ? "" : "s")} ready to claim" : "";
             mid.Add(Ui.Text(c.AchievementsUnlocked >= c.AchievementsTotal
                 ? "Every achievement unlocked." + ready
-                : $"Next milestone at {c.NextMilestoneAt}: +{c.MilestoneDrives} Drives (paid automatically){ready}", "modal__sub"));
+                : $"Next milestone at {c.NextMilestoneAt}: +{c.MilestoneDrives} Drives (paid automatically){ready}", "cmd-xp-note"));
             summary.Add(mid);
-            Button claimAll = Ui.Btn(c.AchievementsClaimable > 0 ? $"CLAIM ALL {c.AchievementsClaimable}" : "CLAIM ALL", () =>
+            Button claimAll = Ui.Btn(c.AchievementsClaimable > 0 ? $"CLAIM ALL  {c.AchievementsClaimable}" : "CLAIM ALL", () =>
             {
                 if (_model.ClaimAllAchievements() > 0) _sfx?.Invoke(ShellSfx.Ui.Collect);
                 BuildAchievements();
                 RefreshChip();
-            }, "btn", "btn--go", "btn--sm");
+            }, "ach-claim", "ach-claim--all");
             claimAll.SetEnabled(c.AchievementsClaimable > 0);
             summary.Add(claimAll);
             body.Add(summary);
 
             // category tabs with counts
             VisualElement tabs = Ui.El("ach-tabs");
-            tabs.Add(Tab($"ALL {all.Count}", null));
+            tabs.Add(Tab($"ALL  {all.Count}", null));
             for (int g = 0; g < GroupNames.Length; g++)
             {
                 int n = 0;
                 foreach (AchievementView a in all) if ((int)a.Group == g) n++;
-                tabs.Add(Tab($"{GroupNames[g]} {n}", (AchievementGroup)g));
+                tabs.Add(Tab($"{GroupNames[g]}  {n}", (AchievementGroup)g));
             }
             body.Add(tabs);
 
-            // grid: claimable, then in progress, then claimed; hidden secrets last
+            // two-column grid: claimable, then in progress, then claimed; hidden secrets last
             var list = new List<AchievementView>(all);
             list.RemoveAll(a => _group.HasValue && a.Group != _group.Value);
             list.Sort((a, b) => Order(a).CompareTo(Order(b)));
             var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.mouseWheelScrollSize = ShellController.WheelStep;
             scroll.AddToClassList("ach-scroll");
             VisualElement grid = Ui.El("ach-grid");
-            foreach (AchievementView a in list) grid.Add(Row(a, BuildAchievements));
+            foreach (AchievementView a in list) grid.Add(Row(a));
             scroll.Add(grid);
             body.Add(scroll);
 
-            VisualElement actions = Ui.El("cmd-actions");
-            actions.Add(Ui.Btn("‹  BACK", OpenCommander, "btn", "btn--dark"));
-            Button close = Ui.Btn("CLOSE", CloseAll, "btn", "btn--go");
-            close.Add(Ui.Text("ESC", "key", "key--corner"));
-            actions.Add(close);
-            body.Add(actions);
-            Ui.FixBadgedButtons(actions);
+            body.Add(Actions(Ui.Btn("‹  BACK", OpenCommander, "btn", "btn--dark")));
         }
 
         private static int Order(AchievementView a) =>
@@ -341,73 +324,140 @@ namespace CtrlZed.UI.IdleShell
                 _group = group;
                 _sfx?.Invoke(ShellSfx.Ui.Tab);
                 BuildAchievements();
-            }, "btn", "ach-tab");
+            }, "ach-tab");
             b.EnableInClassList("ach-tab--active", _group == group);
             return b;
         }
 
         // ------------------------------------------------------------------ shared pieces
 
-        private VisualElement Row(AchievementView a, Action rebuild)
+        /// <summary>Left button + CLOSE (Go) + the Esc key beside them, as in both Figma frames.</summary>
+        private VisualElement Actions(Button left)
         {
-            VisualElement row = Ui.El("card", "ach-row");
-            row.EnableInClassList("ach-row--done", a.Unlocked);
-            row.EnableInClassList("ach-row--hidden", a.Hidden);
+            VisualElement actions = Ui.El("cmd-actions");
+            actions.Add(left);
+            actions.Add(Ui.Btn("CLOSE", CloseAll, "btn", "btn--go"));
+            actions.Add(Ui.Text("ESC", "key", "cmd-actions__key"));
+            return actions;
+        }
 
-            VisualElement medal = Ui.El("ach-medal");
+        private VisualElement Avatar(CommanderView c, string sizeClass, string ringClass)
+        {
+            VisualElement avatar = Ui.El("cmd-avatar", sizeClass);
+            var ring = new XpRing { Progress = XpPercent(c) / 100f };
+            ring.AddToClassList(ringClass);
+            avatar.Add(ring);
+            VisualElement portrait = Ui.El("cmd-avatar__portrait");
+            VisualElement art = Ui.El("cmd-avatar__art");
+            SetArt(art, c.AvatarClass);
+            portrait.Add(art);
+            avatar.Add(portrait);
+            avatar.Add(Ui.Text($"LV {c.Level}", "display", "cmd-level"));
+            return avatar;
+        }
+
+        /// <summary>Achievement medal: amber once unlocked, with the category's icon.</summary>
+        private static VisualElement Medal(AchievementView a, string sizeClass)
+        {
+            VisualElement medal = Ui.El("ach-medal", sizeClass);
             medal.EnableInClassList("ach-medal--done", a.Unlocked);
-            medal.Add(a.Hidden ? Ui.Text("?", "display") : Ui.Icon("icon--trophy", "icon--sm"));
-            row.Add(medal);
+            if (a.Hidden) medal.Add(Ui.Text("?", "display", "ach-medal__q"));
+            else medal.Add(Ui.Icon(GroupIcon(a.Group), "ach-medal__icon"));
+            return medal;
+        }
+
+        private static string GroupIcon(AchievementGroup g) => g switch
+        {
+            AchievementGroup.Campaign => "icon--power",
+            AchievementGroup.Squad => "icon--team",
+            AchievementGroup.Combat => "icon--attack",
+            AchievementGroup.Economy => "icon--coin",
+            _ => "icon--trophy",
+        };
+
+        /// <summary>A row in the Achievements dialog grid (Figma 13).</summary>
+        private VisualElement Row(AchievementView a)
+        {
+            VisualElement row = Ui.El("ach-row");
+            row.EnableInClassList("ach-row--claim", a.Claimable);
+            row.EnableInClassList("ach-row--hidden", a.Hidden);
+            row.Add(Medal(a, "ach-medal--md"));
 
             VisualElement text = Ui.El("ach-row__body");
-            text.Add(Ui.Text(a.Name, "display", "ach-row__name"));
-            text.Add(Ui.Text(a.Description, "ach-row__desc"));
-            if (!a.Unlocked && !a.Hidden && a.Target > 1)
-            {
-                VisualElement progress = Ui.El("ach-row__progress");
-                VisualElement bar = Ui.Bar("bar__fill--cyan");
-                bar.Q(className: "bar__fill").style.width = Length.Percent((float)(100.0 * a.Progress / a.Target));
-                progress.Add(bar);
-                progress.Add(Ui.Text($"{Short(a.Progress)} / {Short(a.Target)}", "ach-row__count"));
-                text.Add(progress);
-            }
+            text.Add(Ui.Text(a.Hidden ? "???" : a.Name, "display", "ach-row__name"));
+            text.Add(Ui.Text(a.Hidden ? "Secret achievement" : a.Description, "ach-row__desc"));
+            if (!a.Unlocked && !a.Hidden && a.Target > 1) text.Add(Progress(a));
             row.Add(text);
 
-            VisualElement reward = Ui.El("ach-row__reward");
             if (a.Claimable)
             {
-                Button claim = Ui.Btn($"CLAIM +{a.Drives}", () =>
-                {
-                    if (_model.ClaimAchievement(a.Id)) _sfx?.Invoke(ShellSfx.Ui.Collect);
-                    rebuild();
-                    RefreshChip();
-                }, "btn", "btn--claim");
-                claim.Add(Ui.Icon("icon--drive", "icon--sm"));
-                reward.Add(claim);
-                Ui.FixBadgedButtons(reward);
+                Button claim = Ui.Btn("", () => Claim(a, BuildAchievements), "ach-claim");
+                claim.Add(Ui.Text($"CLAIM +{a.Drives}", "ach-claim__text"));
+                claim.Add(Ui.Icon("icon--drive", "ach-claim__icon"));
+                row.Add(claim);
             }
-            else if (a.Claimed) reward.Add(Ui.Text("CLAIMED", "pill", "pill--lime"));
-            else if (a.Hidden) reward.Add(Ui.Text("HIDDEN", "pill", "pill--muted"));
+            else if (a.Claimed) row.Add(Ui.Text("CLAIMED", "ach-pill", "ach-pill--lime"));
+            else if (a.Hidden) row.Add(Ui.Text("HIDDEN", "ach-pill", "ach-pill--muted"));
             else
             {
-                VisualElement pill = Ui.El("pill", "row");
-                pill.style.alignItems = Align.Center;
-                pill.Add(Ui.Icon("icon--drive", "icon--sm"));
+                VisualElement pill = Ui.El("ach-pill", "ach-pill--reward");
+                pill.Add(Ui.Icon("icon--drive", "ach-pill__icon"));
                 pill.Add(Ui.Text($"+{a.Drives}"));
-                reward.Add(pill);
+                row.Add(pill);
             }
-            row.Add(reward);
-            _ctx.AttachTooltip(row, () => (a.Name, a.Hidden ? "" : $"+{a.Drives} Drives · +{a.Xp} XP",
-                a.Hidden ? "Keep playing to find out." : a.Unlocked ? (a.Claimed ? "Claimed." : "Unlocked. Claim the reward.") : a.Description));
+            AttachTip(row, a);
             return row;
         }
 
+        /// <summary>A row in the Commander dialog's short list (Figma 11): progress sits on the right.</summary>
+        private VisualElement CompactRow(AchievementView a)
+        {
+            VisualElement row = Ui.El("ach-row", "ach-row--compact");
+            row.Add(Medal(a, "ach-medal--sm"));
+            VisualElement text = Ui.El("ach-row__body");
+            text.Add(Ui.Text(a.Name, "display", "ach-row__name"));
+            text.Add(Ui.Text(a.Description, "ach-row__desc"));
+            row.Add(text);
+            if (a.Claimable)
+                row.Add(Ui.Btn($"CLAIM +{a.Drives}", () => Claim(a, BuildCommander), "ach-claim", "ach-claim--tag"));
+            else if (a.Target > 1)
+            {
+                VisualElement p = Progress(a);
+                p.AddToClassList("ach-row__progress--side");
+                row.Add(p);
+            }
+            AttachTip(row, a);
+            return row;
+        }
+
+        private static VisualElement Progress(AchievementView a)
+        {
+            VisualElement progress = Ui.El("ach-row__progress");
+            VisualElement bar = Ui.Bar("bar__fill--cyan");
+            bar.AddToClassList("ach-bar");
+            bar.Q(className: "bar__fill").style.width = Length.Percent((float)(100.0 * a.Progress / a.Target));
+            progress.Add(bar);
+            progress.Add(Ui.Text($"{Short(a.Progress)} / {Short(a.Target)}", "ach-row__count"));
+            return progress;
+        }
+
+        private void Claim(AchievementView a, Action rebuild)
+        {
+            if (_model.ClaimAchievement(a.Id)) _sfx?.Invoke(ShellSfx.Ui.Collect);
+            rebuild();
+            RefreshChip();
+        }
+
+        private void AttachTip(VisualElement row, AchievementView a) =>
+            _ctx.AttachTooltip(row, () => (a.Hidden ? "???" : a.Name, a.Hidden ? "" : $"+{a.Drives} Drives · +{a.Xp} XP",
+                a.Hidden ? "Keep playing to find out." : a.Unlocked ? (a.Claimed ? "Claimed." : "Unlocked. Claim the reward.") : a.Description));
+
         private static VisualElement Section(VisualElement parent, string title, string note)
         {
-            VisualElement s = Ui.El("well", "cmd-section");
+            VisualElement s = Ui.El("cmd-section");
             VisualElement head = Ui.El("cmd-section__head");
             head.Add(Ui.Text(title, "display", "cmd-section__title"));
-            head.Add(Ui.Text(note, "caption"));
+            head.Add(Ui.Text(note, "cmd-section__note"));
             s.Add(head);
             parent.Add(s);
             return s;
@@ -415,9 +465,9 @@ namespace CtrlZed.UI.IdleShell
 
         private static void Stat(VisualElement grid, string value, string label)
         {
-            VisualElement s = Ui.El("card", "cmd-stat");
+            VisualElement s = Ui.El("cmd-stat");
             s.Add(Ui.Text(value, "display", "cmd-stat__value"));
-            s.Add(Ui.Text(label, "caption"));
+            s.Add(Ui.Text(label, "cmd-label"));
             grid.Add(s);
         }
 
@@ -425,8 +475,11 @@ namespace CtrlZed.UI.IdleShell
         {
             VisualElement host = Ui.El("modal-host", "hidden");
             VisualElement dim = Ui.El("modal-dim");
-            VisualElement card = Ui.El("panel", "modal", cardClass);
-            card.Add(Ui.Text(title, "display", "ribbon", ribbon));
+            VisualElement card = Ui.El("panel", "modal", "cmd-dialog", cardClass);
+            VisualElement rib = Ui.El("ribbon", ribbon, "cmd-ribbon");
+            rib.Add(Ui.Text(title, "display", "cmd-ribbon__text"));
+            rib.Add(Ui.Text("///", "display", "cmd-ribbon__slashes"));
+            card.Add(rib);
             card.Add(Ui.El("cmd-body"));
             dim.Add(card);
             host.Add(dim);
@@ -447,11 +500,6 @@ namespace CtrlZed.UI.IdleShell
             foreach (string c in ShipArt) art.RemoveFromClassList(c);
             int i = (int)ship;
             if (i >= 0 && i < ShipArt.Length) art.AddToClassList(ShipArt[i]);
-        }
-
-        private static void SetRank(VisualElement avatar, int rank)
-        {
-            for (int i = 0; i <= 5; i++) avatar.EnableInClassList($"rank--{i}", i == rank);
         }
 
         private static float XpPercent(CommanderView c) =>

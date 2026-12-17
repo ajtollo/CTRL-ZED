@@ -16,36 +16,29 @@
 
         <ui:VisualElement name="hub" class="hub">
             <ui:VisualElement name="topBar" class="top-bar">
-                <!-- Commander chip: opens the Commander profile dialog (built in CommanderPresenter). -->
-                <ui:VisualElement name="commanderChip" class="panel commander-chip">
+                <!-- Commander chip (Figma "Commander Profile"): avatar in the XP ring, name + rank, Squad Power.
+                     Opens the Commander dialog (CommanderPresenter). powerPlate/powerValue/powerDelta are driven by ShellController. -->
+                <ui:VisualElement name="commanderChip" class="commander-chip">
                     <ui:VisualElement name="chipAvatar" class="cmd-avatar cmd-avatar--chip" picking-mode="Ignore">
-                        <ui:VisualElement name="chipAvatarArt" class="cmd-avatar__art ship--enforcer" picking-mode="Ignore" />
-                        <ui:Label name="chipLevel" text="LV 1" class="cmd-level" picking-mode="Ignore" />
+                        <ui:VisualElement class="cmd-avatar__portrait" picking-mode="Ignore">
+                            <ui:VisualElement name="chipAvatarArt" class="cmd-avatar__art ship--enforcer" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:Label name="chipLevel" text="LV 1" class="display cmd-level" picking-mode="Ignore" />
                     </ui:VisualElement>
                     <ui:VisualElement class="commander-chip__body" picking-mode="Ignore">
                         <ui:VisualElement class="row commander-chip__row" picking-mode="Ignore">
                             <ui:Label name="chipName" text="Commander" class="display commander-chip__name" picking-mode="Ignore" />
                             <ui:Label name="chipRank" text="RECRUIT · I" class="pill rank-pill" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="row commander-chip__row" picking-mode="Ignore">
-                            <ui:VisualElement name="chipXp" class="bar bar--light cmd-xp cmd-xp--chip" picking-mode="Ignore">
-                                <ui:VisualElement class="bar__fill bar__fill--cyan" picking-mode="Ignore" />
+                        <ui:VisualElement name="powerPlate" class="row commander-chip__power" picking-mode="Ignore">
+                            <ui:VisualElement class="chip-power-icon" picking-mode="Ignore">
+                                <ui:VisualElement class="icon icon--power" picking-mode="Ignore" />
                             </ui:VisualElement>
-                            <ui:Label name="slotLabel" text="SLOT 1" class="pill slot-pill" picking-mode="Ignore" />
+                            <ui:Label name="powerValue" text="0" class="display power-value" picking-mode="Ignore" />
+                            <ui:Label name="powerDelta" text="+0" class="delta-pill" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:Label name="chipBadge" text="0" class="cmd-badge hidden" picking-mode="Ignore" />
-                </ui:VisualElement>
-                <ui:VisualElement class="grow" />
-                <ui:VisualElement name="powerPlate" class="power-plate">
-                    <ui:VisualElement class="icon icon--power" />
-                    <ui:VisualElement>
-                        <ui:Label text="SQUAD POWER" class="caption caption--light" />
-                        <ui:VisualElement class="row">
-                            <ui:Label name="powerValue" text="0" class="display power-value" />
-                            <ui:Label name="powerDelta" text="+0" class="delta-pill" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="grow" />
                 <ui:VisualElement name="coinsChip" class="chip">

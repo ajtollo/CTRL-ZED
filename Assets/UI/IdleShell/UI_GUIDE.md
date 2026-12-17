@@ -189,6 +189,19 @@ transition-property: background-color, scale;
 
 ---
 
+### 3.7 Scrollbars
+
+Every scroll area (Upgrades, Squad, OS, Campaign, the battle panel, the Achievements list) shares one look, set in the **SCROLLBARS** block of `Shell.uss`: an 8 px rail with a violet thumb that turns cyan on hover.
+
+- Colour: change `background-color` on `.unity-base-slider__dragger` (thumb) or `.unity-base-slider__tracker` (track).
+- Width: change every `8px` in the block together (Unity's own theme forces a wider slider unless all levels are pinned).
+- Mouse-wheel step: `ShellController.WheelStep` (60 px).
+- A new scroll area in UXML picks the look up automatically. Use `vertical-scroller-visibility="Auto"` so the bar only appears when the content overflows.
+
+### 3.8 Font sizes come from Figma
+
+The UI is scaled to 1600 × 900, the same size as the Figma frames, so a font size in Figma is the same number of px in USS. Headings use Lilita One (`.display`), body text Baloo 2 Bold, and small labels Baloo 2 ExtraBold.
+
 ## 4. Recipes: change the layout (UXML)
 
 UXML files are plain text. Open them in any editor. The building blocks:

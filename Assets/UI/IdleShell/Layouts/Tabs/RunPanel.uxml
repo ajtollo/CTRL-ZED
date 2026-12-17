@@ -6,6 +6,7 @@
             <ui:VisualElement class="icon icon--lock" />
             <ui:Label text="Battle is automatic. Upgrades open again when the run ends." class="notice__text" />
         </ui:VisualElement>
+        <ui:ScrollView name="runScroll" class="page-scroll" vertical-scroller-visibility="Auto" horizontal-scroller-visibility="Hidden">
         <ui:VisualElement class="section-head">
             <ui:Label text="LIVE SQUAD" class="section-title" />
         </ui:VisualElement>
@@ -36,5 +37,6 @@
                 <ui:VisualElement class="bar__fill" />
             </ui:VisualElement>
         </ui:VisualElement>
+        </ui:ScrollView>
     </ui:VisualElement>
 </ui:UXML>

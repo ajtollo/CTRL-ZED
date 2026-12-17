@@ -7,7 +7,7 @@
             <ui:Label name="sectorTitle" text="SECTOR" class="section-title" />
             <ui:Label name="sectorEnemy" text="" class="pill pill--magenta" />
         </ui:VisualElement>
-        <ui:ScrollView name="stageScroll" class="page-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+        <ui:ScrollView name="stageScroll" class="page-scroll" vertical-scroller-visibility="Auto" horizontal-scroller-visibility="Hidden">
             <ui:VisualElement name="stageList" />
         </ui:ScrollView>
         <ui:VisualElement name="endlessCard" class="card endless-card">

@@ -15,7 +15,7 @@
                 <ui:Button name="multMax" text="MAX" class="segmented__item" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:ScrollView name="upgradesScroll" class="page-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+        <ui:ScrollView name="upgradesScroll" class="page-scroll" vertical-scroller-visibility="Auto" horizontal-scroller-visibility="Hidden">
         <ui:VisualElement class="section-head">
             <ui:Label text="STATS" class="section-title" />
             <ui:Label text="Hover for details · SHIFT-click buys ×10" class="hint" />

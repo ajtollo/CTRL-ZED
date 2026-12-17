@@ -35,7 +35,7 @@ namespace CtrlZed.UI.IdleShell
         private readonly List<RunFx> _fx = new List<RunFx>();
 
         // top bar
-        private Label _slotLabel, _powerValue, _powerDelta, _coinsValue, _drivesValue;
+        private Label _powerValue, _powerDelta, _coinsValue, _drivesValue;
         private VisualElement _powerPlate, _coinsChip, _drivesChip, _topBar;
         // arena
         private ArenaView _arena;
@@ -97,6 +97,12 @@ namespace CtrlZed.UI.IdleShell
 
         // ================================================================== lifecycle
 
+        /// <summary>Wheel step for every scroll view in the shell (Unity's default, 18 px, feels stuck).</summary>
+        public const float WheelStep = 60f;
+
+        internal static void StyleScrollViews(VisualElement root) =>
+            root.Query<ScrollView>().ForEach(s => s.mouseWheelScrollSize = WheelStep);
+
         private void OnEnable()
         {
             _model = (modelProvider as IShellModelProvider)?.CreateModel() ?? new StubShellModel();
@@ -105,6 +111,7 @@ namespace CtrlZed.UI.IdleShell
             if (sfx == null) sfx = GetComponent<ShellSfx>();
             if (sfx != null) sfx.Attach(_root);
             Bind();
+            StyleScrollViews(_root);
             _model.Changed += MarkDirty;
             _model.RunEnded += OnRunEnded;
             ShowStart();
@@ -135,7 +142,6 @@ namespace CtrlZed.UI.IdleShell
             Backdrop.Fill(Ui.Q<VisualElement>(_root, "backdrop"), 140);
 
             _topBar = Ui.Q<VisualElement>(_root, "topBar");
-            _slotLabel = Ui.Q<Label>(_root, "slotLabel");
             _powerPlate = Ui.Q<VisualElement>(_root, "powerPlate");
             _powerValue = Ui.Q<Label>(_root, "powerValue");
             _powerDelta = Ui.Q<Label>(_root, "powerDelta");
@@ -456,7 +462,6 @@ namespace CtrlZed.UI.IdleShell
         {
             if (_mode == Mode.Start || _model.ActiveSlot < 0) return;
 
-            _slotLabel.text = $"SLOT {_model.ActiveSlot + 1}";
             _commander?.RefreshChip();
             UiTween.Count(_coinsValue, _model.Coins, Fmt.Number);
             UiTween.Count(_drivesValue, _model.Drives, Fmt.Number);

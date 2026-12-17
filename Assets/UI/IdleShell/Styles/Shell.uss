@@ -163,7 +163,7 @@
 }
 
 .section-title {
-    font-size: 15px;
+    font-size: 18px;
     color: var(--muted);
     letter-spacing: 1px;
 }
@@ -240,7 +240,7 @@
     border-color: var(--ink);
     background-color: var(--white);
     color: var(--ink);
-    font-size: 10px;
+    font-size: 12px;
     -unity-text-align: middle-center;
 }
 
@@ -434,6 +434,7 @@
     flex-direction: row;
     align-items: center;
     height: 76px;
+    flex-shrink: 0;
     margin-bottom: 10px;
 }
 
@@ -481,7 +482,7 @@
 }
 
 .delta-pill {
-    font-size: 12px;
+    font-size: 11px;
     background-color: var(--lime);
     color: var(--ink);
     border-color: var(--ink);
@@ -555,7 +556,7 @@
     position: absolute;
     left: 18px;
     top: 16px;
-    font-size: 14px;
+    font-size: 16px;
     color: var(--white);
     background-color: rgba(8, 12, 38, 0.75);
     border-radius: 8px;
@@ -581,7 +582,7 @@
 }
 
 .idle-pill__text {
-    font-size: 15px;
+    font-size: 16px;
 }
 
 .run-hud {
@@ -843,7 +844,7 @@
 }
 
 .strip__stage {
-    font-size: 32px;
+    font-size: 36px;
     min-width: 230px;
     color: var(--ink);
 }
@@ -865,7 +866,7 @@
     background-color: var(--panel-well);
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: 16px;
     color: var(--muted);
     transition-duration: 0.15s;
 }
@@ -885,7 +886,7 @@
     border-radius: 31px;
     background-color: var(--magenta);
     color: var(--white);
-    font-size: 15px;
+    font-size: 18px;
 }
 
 .path-node--boss {
@@ -919,7 +920,7 @@
 }
 
 .rec-value {
-    font-size: 18px;
+    font-size: 16px;
     margin-left: 6px;
     margin-right: 8px;
 }
@@ -1005,7 +1006,7 @@
 }
 
 .tab__label {
-    font-size: 18px;
+    font-size: 16px;
     color: var(--muted);
 }
 
@@ -1074,7 +1075,7 @@
 }
 
 .class-chip__name {
-    font-size: 11px;
+    font-size: 12px;
     margin-top: 0;
     padding: 0;
 }
@@ -1160,7 +1161,7 @@
     border-radius: 10px;
     background-color: var(--space-600);
     color: var(--white);
-    font-size: 14px;
+    font-size: 18px;
 }
 
 .skill-list {
@@ -1181,7 +1182,7 @@
 }
 
 .skill-card__rule {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--muted);
     white-space: normal;
     margin: 3px 0 6px 0;
@@ -1196,7 +1197,7 @@
 }
 
 .squad-card {
-    width: 236px;
+    width: 49%;
     height: 238px;
     margin-bottom: 12px;
     align-items: center;
@@ -1465,7 +1466,7 @@
     border-radius: 16px;
     background-color: var(--magenta);
     color: var(--white);
-    font-size: 26px;
+    font-size: 36px;
     -unity-text-align: middle-center;
 }
 
@@ -2030,15 +2031,85 @@
 }
 
 /* ============================================================
-   COMMANDER PROFILE (chip, Commander dialog, Achievements dialog)
+   SCROLLBARS (every ScrollView: tabs, battle panel, achievements)
+   A slim 8 px rail: light track, violet thumb (cyan on hover / drag),
+   no arrow buttons, inset from the panel's top and bottom.
+   Unity's theme gives the slider a 23 px minimum width; every level is
+   pinned to 8 px so the thumb fills the track. Wheel step: ShellController.WheelStep.
    ============================================================ */
 
+.unity-scroll-view .unity-scroller--vertical {
+    width: 8px;
+    min-width: 8px;
+    margin: 4px 0 4px 8px;
+    padding: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__low-button,
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__high-button {
+    display: none;
+}
+
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider,
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__input,
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__drag-container {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    margin: 0;
+    padding: 0;
+    flex-grow: 1;
+}
+
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__tracker {
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 4px;
+    background-color: rgba(18, 23, 53, 0.12);
+}
+
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__dragger {
+    left: 0;
+    width: 8px;
+    min-height: 32px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 4px;
+    background-color: var(--violet);
+    transition-property: background-color;
+    transition-duration: 0.1s;
+}
+
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider:hover .unity-base-slider__dragger,
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider:active .unity-base-slider__dragger {
+    background-color: var(--cyan);
+}
+
+.unity-scroll-view .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__dragger-border {
+    display: none;
+}
+
+/* ============================================================
+   COMMANDER PROFILE (chip, Commander dialog, Achievements dialog)
+   Sizes follow Figma "Redesign v2 · Idle": component "Commander Profile",
+   frame 11 (Commander dialog) and frame 13 (Achievements dialog).
+   ============================================================ */
+
+/* ---------- chip (top bar) ---------- */
 .commander-chip {
     flex-direction: row;
     align-items: center;
-    padding: 6px 16px 8px 8px;
-    border-radius: 40px;
+    height: 76px;
+    padding: 4px 18px 4px 6px;
+    border-width: 3px;
     border-color: var(--cyan);
+    border-radius: 40px;
     background-color: var(--space-800);
     transition-duration: 0.12s;
 }
@@ -2048,31 +2119,50 @@
     border-color: var(--white);
 }
 
-.commander-chip__body {
-    margin-left: 10px;
-}
-
-.commander-chip__row {
-    align-items: center;
-}
+.commander-chip__body { margin-left: 12px; }
+.commander-chip__row { align-items: center; }
 
 .commander-chip__name {
     font-size: 20px;
     color: var(--white);
-    margin-right: 8px;
+    margin: 0 8px 0 0;
+    padding: 0;
+}
+
+.commander-chip__power {
+    align-items: center;
+    margin-top: 2px;
+}
+
+.chip-power-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    border-width: 2px;
+    border-color: var(--ink);
+    background-color: var(--violet);
+    align-items: center;
+    justify-content: center;
+    margin-right: 6px;
+}
+
+.chip-power-icon > .icon { width: 22px; height: 22px; }
+
+.commander-chip__power > .power-value {
+    font-size: 24px;
+    margin: 0 6px 0 0;
+    padding: 0;
 }
 
 .rank-pill {
+    padding: 2px 8px 2px 8px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: var(--ink);
     background-color: var(--violet);
     color: var(--white);
     font-size: 11px;
-}
-
-.cmd-xp--chip {
-    width: 120px;
-    height: 10px;
-    flex-grow: 0;
-    margin: 4px 8px 0 0;
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
 }
 
 .cmd-badge {
@@ -2090,117 +2180,220 @@
     -unity-text-align: middle-center;
 }
 
-/* avatar: the leader ship in a ring coloured by rank */
+/* ---------- avatar: XP ring (XpRing.cs), round portrait, LV badge ---------- */
 .cmd-avatar {
-    width: 56px;
-    height: 56px;
-    border-radius: 28px;
-    border-width: 4px;
-    border-color: var(--panel-line);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.cmd-avatar--chip { width: 62px; height: 62px; }
+.cmd-avatar--big { width: 116px; height: 116px; margin-bottom: 8px; }
+
+.xp-ring {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    --ring-track: #2A3380;
+    --ring-fill: #2EE6F0;
+}
+
+.xp-ring--chip { --ring-width: 5; }
+.xp-ring--big { --ring-width: 9; }
+
+.cmd-avatar__portrait {
+    border-width: 2px;
+    border-color: var(--ink);
     background-color: var(--space-700);
     align-items: center;
     justify-content: center;
+    overflow: hidden;
 }
 
-.cmd-avatar--chip { width: 56px; height: 56px; border-radius: 28px; }
-.cmd-avatar--big { width: 116px; height: 116px; border-radius: 58px; border-width: 7px; }
+.cmd-avatar--chip .cmd-avatar__portrait { width: 50px; height: 50px; border-radius: 25px; }
+.cmd-avatar--big .cmd-avatar__portrait { width: 96px; height: 96px; border-radius: 48px; border-width: 3px; }
 
 .cmd-avatar__art {
-    width: 70%;
-    height: 70%;
+    width: 72%;
+    height: 72%;
     -unity-background-scale-mode: scale-to-fit;
 }
 
 .cmd-level {
     position: absolute;
     bottom: -8px;
-    padding: 0 6px 1px 6px;
-    border-radius: 7px;
+    padding: 0 7px 1px 7px;
+    border-radius: 8px;
     border-width: 2px;
     border-color: var(--ink);
     background-color: var(--amber);
     color: var(--ink);
-    font-size: 11px;
+    font-size: 13px;
     -unity-text-align: middle-center;
 }
 
-.cmd-avatar--big > .cmd-level { font-size: 16px; bottom: -12px; padding: 1px 10px 2px 10px; }
+.cmd-avatar--big > .cmd-level { font-size: 18px; bottom: -14px; padding: 1px 10px 2px 10px; border-radius: 10px; border-width: 3px; }
 
-.rank--0 { border-color: var(--panel-line); }
-.rank--1 { border-color: var(--cyan); }
-.rank--2 { border-color: var(--lime); }
-.rank--3 { border-color: var(--amber); }
-.rank--4 { border-color: var(--violet); }
-.rank--5 { border-color: var(--magenta); }
-
-/* dialogs */
-.cmd-modal {
-    width: 680px;
+/* ---------- dialogs: shared ---------- */
+.cmd-dialog {
     align-items: stretch;
+    border-bottom-width: var(--outline-heavy);
 }
 
-.ach-modal {
-    width: 900px;
-    align-items: stretch;
-}
+.cmd-modal { width: 560px; padding: 16px 28px 18px 28px; }
+.ach-modal { width: 800px; padding: 20px 28px 24px 28px; }
 
-.cmd-modal > .ribbon,
-.ach-modal > .ribbon {
+/* never squash a part: both dialogs are sized to fit a 900 px screen */
+.cmd-body > * { flex-shrink: 0; }
+
+/* ribbon sits inside the card (Figma), with the /// mark */
+.cmd-ribbon {
     align-self: center;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 0;
+    margin-bottom: 8px;
+    padding: 2px 24px 4px 30px;
+    border-bottom-width: 6px;
 }
 
+.ach-modal > .cmd-ribbon { margin-bottom: 14px; }
+.cmd-ribbon__text { font-size: 36px; color: var(--ink); margin: 0; padding: 0; }
+.cmd-ribbon__slashes { font-size: 30px; color: var(--space-600); opacity: 0.5; margin-left: 14px; }
+
+.cmd-label {
+    font-size: 11px;
+    color: var(--muted);
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+}
+
+.cmd-actions {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.cmd-actions > .btn {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 66px;
+    margin: 0 10px 0 0;
+    font-size: 24px;
+}
+
+.cmd-actions__key {
+    font-size: 12px;
+    padding: 1px 8px 3px 8px;
+    border-radius: 7px;
+}
+
+/* ---------- Commander dialog (frame 11) ---------- */
 .cmd-hero {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
 
 .cmd-hero__body {
     flex-grow: 1;
+    flex-shrink: 1;
     margin-left: 18px;
 }
 
-.cmd-name {
-    font-size: 32px;
-    color: var(--ink);
-    margin-right: 10px;
+.cmd-name-row {
+    flex-direction: row;
+    align-items: center;
 }
 
-.cmd-name-field {
-    width: 260px;
-    font-size: 20px;
+.cmd-name {
+    font-size: 34px;
+    color: var(--ink);
     margin-right: 8px;
 }
 
-.cmd-tags {
-    flex-direction: row;
-    margin: 4px 0 8px 0;
+.cmd-name-field {
+    width: 220px;
+    font-size: 20px;
+    margin: 0 8px 0 0;
 }
 
-.cmd-tags > .pill { margin-right: 6px; font-size: 12px; }
+.cmd-edit {
+    margin: 0;
+    padding: 2px 8px 2px 8px;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 8px;
+    background-color: var(--panel);
+    color: var(--ink);
+    font-size: 11px;
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+}
+
+.cmd-edit:hover { background-color: var(--white); }
+.cmd-edit--save { background-color: var(--lime); font-size: 13px; padding: 4px 12px 4px 12px; }
+
+.cmd-tags {
+    flex-direction: row;
+    margin: 6px 0 6px 0;
+}
+
+.cmd-tag {
+    margin-right: 6px;
+    padding: 2px 9px 2px 9px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: var(--ink);
+    background-color: var(--ink);
+    color: var(--white);
+    font-size: 12px;
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+}
+
+.cmd-tag--rank { background-color: var(--violet); }
 
 .cmd-xp-head {
     flex-direction: row;
     justify-content: space-between;
+    align-items: center;
 }
 
-.cmd-xp { height: 14px; flex-grow: 0; margin: 4px 0 4px 0; }
+.cmd-xp-head__label { font-size: 16px; color: var(--ink); }
+.cmd-xp-head__value { font-size: 14px; color: var(--muted); }
+
+.cmd-xp {
+    flex-grow: 0;
+    height: 14px;
+    margin: 6px 0 6px 0;
+    border-radius: 6px;
+    background-color: var(--panel-well);
+}
+
+.cmd-xp-note {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: normal;
+}
 
 .cmd-section {
-    margin-bottom: 12px;
+    background-color: var(--panel-well);
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 16px;
+    padding: 10px 12px 4px 12px;
+    margin-bottom: 8px;
 }
 
 .cmd-section__head {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
-.cmd-section__title {
-    font-size: 18px;
-    color: var(--ink);
-}
+.cmd-section__title { font-size: 18px; color: var(--ink); }
+.cmd-section__note { font-size: 12px; color: var(--muted); }
 
 .cmd-grid {
     flex-direction: row;
@@ -2209,65 +2402,199 @@
 }
 
 .cmd-stat {
-    width: 32%;
-    margin-bottom: 8px;
-    padding: 6px 12px 8px 12px;
+    width: 32.3%;
+    margin-bottom: 6px;
+    padding: 4px 10px 5px 10px;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 12px;
+    background-color: var(--panel);
 }
 
-.cmd-stat__value {
-    font-size: 22px;
-    color: var(--ink);
-}
+.cmd-stat__value { font-size: 22px; color: var(--ink); margin: 0; padding: 0; }
+.cmd-stat > .cmd-label { margin: -2px 0 0 0; padding: 0; }
 
-.cmd-actions {
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
-    margin-top: 6px;
-}
-
-.cmd-actions > .btn { margin: 0 8px 0 8px; min-width: 200px; }
-
-/* achievement rows */
+/* ---------- achievement rows (both dialogs) ---------- */
 .ach-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 8px;
-    padding: 8px 12px 10px 12px;
+    padding: 8px 10px 8px 10px;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 14px;
+    background-color: var(--panel);
 }
 
-.ach-row--done { background-color: #F3FFE6; }
+.ach-row--claim { background-color: var(--white); border-width: 3px; }
 .ach-row--hidden { background-color: var(--panel-well); }
 
+.ach-row--compact {
+    padding: 5px 8px 5px 8px;
+    border-radius: 12px;
+    margin-bottom: 6px;
+}
+
 .ach-medal {
-    width: 40px;
-    height: 40px;
-    border-radius: 20px;
-    border-width: 3px;
+    border-width: 2px;
     border-color: var(--ink);
     background-color: var(--panel-line);
     align-items: center;
     justify-content: center;
-    margin-right: 12px;
+    margin-right: 10px;
+    flex-shrink: 0;
 }
 
+.ach-medal--md { width: 40px; height: 40px; border-radius: 20px; }
+.ach-medal--sm { width: 32px; height: 32px; border-radius: 16px; }
 .ach-medal--done { background-color: var(--amber); }
 
-.ach-row__body { flex-grow: 1; flex-shrink: 1; }
+.ach-medal__icon { width: 70%; height: 70%; }
+.ach-medal__q { font-size: 20px; color: var(--muted); }
 
-.ach-row__name { font-size: 15px; color: var(--ink); }
-.ach-row__desc { font-size: 12px; color: var(--muted); white-space: normal; }
+.ach-row__body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 10px;
+}
+
+.ach-row__name { font-size: 15px; color: var(--ink); margin: 0; padding: 0; }
+.ach-row__desc { font-size: 11px; color: var(--muted); white-space: normal; margin: -2px 0 0 0; padding: 0; }
+.ach-row--hidden .ach-row__name { color: var(--muted); }
+
+.ach-row--compact .ach-row__name { font-size: 13px; }
+.ach-row--compact .ach-row__desc { font-size: 10px; }
 
 .ach-row__progress {
     flex-direction: row;
     align-items: center;
-    margin-top: 4px;
+    margin-top: 2px;
 }
 
-.ach-row__progress > .bar { height: 10px; margin-right: 8px; }
-.ach-row__count { font-size: 11px; color: var(--muted); min-width: 70px; -unity-text-align: middle-right; }
+.ach-row__progress--side {
+    width: 170px;
+    margin-top: 0;
+    flex-shrink: 0;
+}
 
-.ach-row__reward { margin-left: 10px; }
+.ach-bar {
+    height: 8px;
+    margin-right: 6px;
+    border-width: 1.5px;
+    border-radius: 4px;
+    background-color: var(--panel-well);
+}
+
+.ach-row__count {
+    font-size: 11px;
+    color: var(--muted);
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+}
+
+.ach-row--compact .ach-row__count { font-size: 10px; }
+
+/* claim buttons and status pills */
+.ach-claim {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 3px 8px 3px 10px;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 8px;
+    background-color: var(--lime);
+    color: var(--ink);
+    font-size: 13px;
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+}
+
+.ach-claim:hover { translate: 0 -1px; background-color: #B9F56A; }
+.ach-claim:disabled { background-color: var(--panel-line); color: var(--muted); }
+.ach-claim__text { font-size: 13px; color: var(--ink); margin: 0; padding: 0; }
+.ach-claim__icon { width: 16px; height: 16px; margin-left: 4px; }
+
+.ach-claim--tag {
+    padding: 1px 6px 1px 6px;
+    border-width: 1.5px;
+    border-radius: 6px;
+    font-size: 10px;
+}
+
+.ach-claim--all { padding: 6px 12px 6px 12px; }
+
+.ach-pill {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 2px 8px 2px 8px;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 8px;
+    background-color: var(--panel);
+    color: var(--ink);
+    font-size: 11px;
+    -unity-font: url("../Fonts/Baloo2-ExtraBold.ttf");
+}
+
+.ach-pill > Label { font-size: 11px; color: var(--ink); margin: 0; padding: 0; }
+.ach-pill__icon { width: 14px; height: 14px; margin-right: 4px; }
+.ach-pill--lime { background-color: var(--lime); }
+.ach-pill--muted { background-color: var(--panel-line); color: var(--muted); }
+
+/* ---------- Achievements dialog (frame 13) ---------- */
+.ach-summary {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 14px 10px 14px;
+    margin-bottom: 12px;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 16px;
+    background-color: var(--panel-well);
+}
+
+.ach-summary__count { margin-right: 14px; }
+.ach-summary__count > .cmd-label { margin-top: -6px; }
+.ach-summary__value { font-size: 32px; color: var(--ink); }
+
+.ach-summary__body {
+    flex-grow: 1;
+    margin-right: 14px;
+}
+
+.ach-summary__bar {
+    flex-grow: 0;
+    height: 14px;
+    margin-bottom: 6px;
+    border-radius: 7px;
+    background-color: var(--panel);
+}
+
+.ach-tabs {
+    flex-direction: row;
+    margin-bottom: 12px;
+}
+
+.ach-tab {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 27px;
+    margin: 0 3px 0 3px;
+    padding: 0;
+    border-width: 2px;
+    border-color: var(--ink);
+    border-radius: 10px;
+    background-color: var(--panel-well);
+    color: var(--muted);
+    font-size: 13px;
+    -unity-text-align: middle-center;
+}
+
+.ach-tab:hover { background-color: var(--white); color: var(--ink); }
+.ach-tab--active,
+.ach-tab--active:hover { background-color: var(--ink); color: var(--white); }
+
+.ach-scroll { height: 312px; }
 
 .ach-grid {
     flex-direction: row;
@@ -2275,33 +2602,12 @@
     justify-content: space-between;
 }
 
-.ach-grid > .ach-row { width: 49.3%; }
-
-.ach-scroll { max-height: 400px; }
-
-.ach-summary {
-    flex-direction: row;
-    align-items: center;
-    margin-bottom: 10px;
+.ach-grid > .ach-row {
+    width: 49.4%;
+    min-height: 60px;
+    margin-bottom: 8px;
 }
 
-.ach-summary__count { font-size: 30px; color: var(--ink); margin-right: 16px; }
-.ach-summary__body { flex-grow: 1; margin-right: 16px; }
-
-.ach-tabs {
-    flex-direction: row;
-    margin-bottom: 10px;
-}
-
-.ach-tab {
-    flex-grow: 1;
-    margin: 0 3px 0 3px;
-    padding: 4px 6px 5px 6px;
-    font-size: 13px;
-    border-bottom-width: 4px;
-    background-color: var(--panel);
-}
-
-.ach-tab--active { background-color: var(--ink); color: var(--white); }
-
-.btn--claim { padding: 3px 12px 4px 12px; font-size: 13px; border-bottom-width: 4px; background-color: var(--lime); }
+/* Upgrades header: ship name 24 and pilot line 16 (Figma 03 · Hub · Upgrades) */
+.class-header .h2 { font-size: 24px; }
+.class-header .muted { font-size: 16px; }
