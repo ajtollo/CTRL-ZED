@@ -80,7 +80,8 @@ public class GameStateManager : MonoBehaviour
                 break;
 
             case GameState.Gameplay:
-                await SceneLoader.LoadScene("Gameplay", uIManager);
+                // The old battle scene was removed: battles run inside the idle shell.
+                Debug.LogWarning("[GameStateManager] GameState.Gameplay has no scene any more (old battle removed). Ignored.");
                 break;
 
             case GameState.Credits:

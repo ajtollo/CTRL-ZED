@@ -81,6 +81,12 @@ public class LevelInformationModal : MonoBehaviour
     }
     async UniTask StartGame()
     {
+        // The old battle (Gameplay scene) was removed; battles run inside the idle shell.
+        // Nothing here leads into it any more, and no resources are spent.
+        Debug.LogWarning($"[LevelInformationModal] The old battle was removed; level '{data?.levelName}' can't be started from this menu.");
+        await UniTask.CompletedTask;
+        return;
+#pragma warning disable CS0162 // old start flow kept until the Phase 6 cleanup deletes this menu
         // Check if level is unlocked
         var levelManager = ServiceLocator.Get<ILevelManager>();
         if (!levelManager.IsLevelUnlocked(data))
@@ -133,5 +139,6 @@ public class LevelInformationModal : MonoBehaviour
         levelManager.activeLevel = data;
         ServiceLocator.Get<ISoundService>().Play(SoundCategory.UI, SoundType.UI_Activate);
         await levelManager.LoadScene(GameState.Gameplay);
+#pragma warning restore CS0162
     }
 }

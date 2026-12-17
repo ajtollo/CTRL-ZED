@@ -191,9 +191,6 @@ public class GameInitiator : MonoBehaviour
             isInTutorial = (levelToUse == tutorialLevel);
 
             Debug.Log($"[GameInitiator] Dev mode - LevelManager.activeLevel AFTER: '{levelManager.activeLevel?.levelName ?? "NULL"}'");
-            // Already in the battle scene: only switch state for the real Gameplay scene, so a
-            // sandbox scene isn't replaced by loading "Gameplay" by name.
-            if (currentScene == "Gameplay") SwitchStates(GameState.Gameplay);
         }
         else
         {
@@ -222,10 +219,9 @@ public class GameInitiator : MonoBehaviour
 
         if (goToTutorial)
         {
-            ServiceLocator.Get<ILevelManager>().activeLevel = tutorialLevel;
-            isInTutorial = true;
-            Debug.Log("[GameInitiator] Tutorial not completed. Going to Gameplay (Tutorial).");
-            SwitchStates(GameState.Gameplay);
+            // The old tutorial battle was removed with the old Gameplay scene; go to the menu.
+            Debug.Log("[GameInitiator] Tutorial not completed, but the old tutorial battle was removed. Going to MainMenu.");
+            SwitchStates(GameState.MainMenu);
         }
         else
         {
