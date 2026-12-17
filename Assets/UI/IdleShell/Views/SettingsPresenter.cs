@@ -391,7 +391,13 @@ namespace CtrlZed.UI.IdleShell
                     item.EnableInClassList("set-drop__item--on", labels[i] == current);
                     _menu.Add(item);
                 }
-                wrap.Add(_menu);
+                // Added last to the options panel (not inside the row) so the rows below can't draw over it.
+                Rect f = field.worldBound;
+                Vector2 at = _options.WorldToLocal(f.position);
+                _menu.style.left = at.x - _options.resolvedStyle.borderLeftWidth;
+                _menu.style.top = at.y - _options.resolvedStyle.borderTopWidth + f.height + 4f;
+                _menu.style.width = f.width;
+                _options.Add(_menu);
             };
             return wrap;
         }

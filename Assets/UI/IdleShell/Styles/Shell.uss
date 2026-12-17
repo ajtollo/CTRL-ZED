@@ -2932,9 +2932,6 @@
 
 .set-drop__menu {
     position: absolute;
-    top: 40px;
-    left: 0;
-    right: 0;
     max-height: 200px;
     padding: 4px;
     border-width: 2px;
