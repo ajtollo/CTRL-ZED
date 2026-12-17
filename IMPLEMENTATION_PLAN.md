@@ -17,6 +17,7 @@ Last updated: 2026-12-17.
 | 3 Campaign | **Done** (10 stages, 5 waves each). |
 | 4 OS upgrades, perks, offline earnings | **Done.** Removing the old OS EXP purchase/repair moves to Phase 6. |
 | 5 Endless | **Done.** |
+| 5b Commander profile | **Done.** Level, rank, career stats, achievements (Figma frames 11 and 13). |
 | 6 Cleanup | Not started |
 
 ---
@@ -35,6 +36,7 @@ Changes to the original plan, in order. Each replaces what the plan said before.
 | D6 | **Run coins are paid live** into the wallet as kills happen; retreat or defeat keeps them. | `ApplyRun(..., coinsAlreadyPaid: true)` reports them without paying twice. |
 | D7 | **Squad orders per ship:** stance and target priority, changeable any time. | `ShipTactics`; saved in the profile. |
 | D8 | **Battle balance in shared logic.** The shell battle's numbers (strength, ship damage, enemy HP and attack, early-wave softening, leaks, boss contact, core shots) live in `BattleBalance` and are tested. | Arena geometry and movement stay in the shell's `StubRunSimulation`. |
+| D10 | **Commander levels never add combat stats.** XP comes from first clears, first wins under par, kills (patrol at a tenth), Endless records and claimed achievements. A level pays coins; a rank-up adds 1 h of offline cap. Drives come from achievements, not levels. | Keeps Power honest against recommended Power and keeps Drives scarce. |
 | D9 | **Offline earnings follow the patrol rate:** 25% of the patrol stage's coins per minute at par (`GameCatalog.OfflineShareOfPatrol`, coin magnet included), plus the Endless part. | Replaces the flat 12 coins/min per cleared stage. 1-1 patrols at about 91 coins/min, so offline pays about 23/min there. |
 
 ---
@@ -133,6 +135,17 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 | 5.3 | **Offline rate** | The best wave adds 4 coins/min to offline earnings. |
 | 5.4 | **Shell** | Endless button opens after 1-10; results show the wave reached and NEW BEST. |
 
+## Phase 5b — Commander profile · Done
+
+| Item | As built |
+|---|---|
+| **Levels** (`Commander`) | Levels 1-50; level *L* needs 100 + 60 × (*L* − 1) XP. XP: first clear of stage *n* 100 × *n*; first win under par 150; deploy and Endless kills 1 each, patrol kills 1 per 10; new Endless best 20 per wave; claimed achievements 50-500. Reaching level *L* pays *L* × 50 coins. |
+| **Ranks** | Every 10 levels: Recruit, Scout, Operator, Sentinel, Ranger, Root, with tiers I-V (one every 2 levels), shown as "RANGER · II". Each rank adds 1 h to the offline cap (8 h → 13 h). |
+| **Career** (save fields) | Name, creation date, time played, kills, patrol kills, bosses, lifetime coins earned and spent, retreats, offline collections, high-HP and close-call wins, stages beaten under par. |
+| **Achievements** (`AchievementCatalog`) | 32 in five groups (Campaign 10, Squad 9, Combat 5, Economy 5, Secret 3). They unlock from profile progress (and stay unlocked), pay Drives and XP when claimed, and every 4 unlocks pays a 5-Drive milestone automatically. Older saves unlock what they already earned on load. |
+| **Shell** | Commander chip in the top bar; Commander dialog and Achievements dialog (`CommanderPresenter`); results show XP; toasts for level-ups and unlocks. |
+| **Later** | Figma also shows pilots, a 5th squad slot, attachments, ascension and pilot skills. None are designed or built; their achievements (e.g. Full Squad) come with them. |
+
 ---
 
 ## Phase 6 — Cleanup · Not started
@@ -156,6 +169,8 @@ What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Co
 | **Offline share (25%) is a first guess.** | Tune with the economy pass. |
 | **Economy after the shorter stages.** Coins per run roughly halved with D3. | Needs a playtest pass on upgrade pacing. |
 | **No design yet:** skill upgrades, leader mode, save slot names. | Shown on the shell's screens but not in any phase. |
+| **No design yet: pilots, 5th squad slot, attachments, ascension, Hangar tab.** | In the Figma v2 hub frames, not in `GAME_DESIGN.md`. They touch the battle and the economy, so they need a design pass first. |
+| **XP and achievement numbers are first guesses.** | Tune with the economy pass. |
 
 ---
 
