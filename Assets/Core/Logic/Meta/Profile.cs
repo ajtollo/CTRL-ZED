@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CtrlZed.Logic.Campaign;
 using CtrlZed.Logic.Combat;
 using CtrlZed.Logic.Economy;
+using CtrlZed.Logic.Idle;
 using CtrlZed.Logic.Save;
 
 namespace CtrlZed.Logic.Meta
@@ -112,6 +113,26 @@ namespace CtrlZed.Logic.Meta
         // ---------------- tutorial ----------------
 
         public bool IsFirstTime => !Data.tutorialDone;
+
+        /// <summary>A brand-new save with the catalog's starting coins.</summary>
+        public static SaveDataV2 NewSave(GameCatalog catalog, DateTime utcNow)
+        {
+            var data = SaveDataV2.CreateNew(utcNow);
+            data.coins = catalog?.StartingCoins ?? 0;
+            return data;
+        }
+
+        public bool HasSeenIntro(string introId) =>
+            !string.IsNullOrEmpty(introId) && Data.introsSeen != null && Data.introsSeen.Contains(introId);
+
+        /// <summary>Records a first-visit intro as seen. Returns false if it already was.</summary>
+        public bool MarkIntroSeen(string introId)
+        {
+            if (string.IsNullOrEmpty(introId) || HasSeenIntro(introId)) return false;
+            (Data.introsSeen ??= new List<string>()).Add(introId);
+            RaiseChanged();
+            return true;
+        }
 
         public void CompleteTutorial()
         {
@@ -409,6 +430,79 @@ namespace CtrlZed.Logic.Meta
         {
             Data.coins = Wallet.Coins;
             Data.drives = Wallet.Drives;
+        }
+
+        // ---------------- OS perks ----------------
+
+        public IReadOnlyList<PerkDef> Perks => Catalog.Perks;
+        public bool IsPerkUnlocked(string perkId) => Catalog.GetPerk(perkId) != null && Data.IsPerkUnlocked(perkId);
+
+        /// <summary>Can be bought: its required stage is unlocked.</summary>
+        public bool IsPerkAvailable(string perkId)
+        {
+            var perk = Catalog.GetPerk(perkId);
+            return perk != null && (string.IsNullOrEmpty(perk.RequiredStageId) || Campaign.IsStageUnlocked(perk.RequiredStageId));
+        }
+
+        public bool TryUnlockPerk(string perkId)
+        {
+            var perk = Catalog.GetPerk(perkId);
+            if (perk == null || IsPerkUnlocked(perkId) || !IsPerkAvailable(perkId)) return false;
+            if (!Wallet.TrySpendDrives(perk.CostDrives)) return false;
+            Data.UnlockPerk(perkId);
+            RaiseChanged();
+            return true;
+        }
+
+        /// <summary>The battle effect of every unlocked perk (applied at run start).</summary>
+        public PerkEffects GetPerkEffects()
+        {
+            var active = new List<PerkDef>();
+            foreach (var p in Catalog.Perks) if (Data.IsPerkUnlocked(p.Id)) active.Add(p);
+            return new PerkEffects(active);
+        }
+
+        // ---------------- offline earnings ----------------
+
+        /// <summary>Coins waiting from time away; null when there are none. Set by <see cref="CheckOfflineEarnings"/>.</summary>
+        public OfflineEarningsResult? PendingOffline { get; private set; }
+
+        /// <summary>Highest cleared campaign stage number (0 = none). Drives the offline rate.</summary>
+        public int FurthestClearedStage
+        {
+            get
+            {
+                int best = 0;
+                foreach (var id in Data.clearedStageIds ?? new List<string>())
+                    best = Math.Max(best, CampaignCatalog.StageNumber(id));
+                return best;
+            }
+        }
+
+        public double OfflineCoinsPerMinute =>
+            OfflineEarningsCalculator.GetCoinsPerMinute(FurthestClearedStage, Data.bestEndlessWave, Catalog.Offline);
+
+        /// <summary>
+        /// Works out coins earned since the last save. Call once on load, before anything saves
+        /// (saving moves the last-save time). Returns the pending result, or null if there's nothing to collect.
+        /// </summary>
+        public OfflineEarningsResult? CheckOfflineEarnings(DateTime nowUtc)
+        {
+            PendingOffline = null;
+            if (Data.lastSaveUtcTicks <= 0) return null; // brand-new profile
+            var result = OfflineEarningsCalculator.Calculate(Data.LastSaveUtc(), nowUtc, FurthestClearedStage, Data.bestEndlessWave, Catalog.Offline);
+            if (result.HasEarnings) PendingOffline = result;
+            return PendingOffline;
+        }
+
+        /// <summary>Adds the pending offline coins to the wallet. Returns the coins paid (0 if none).</summary>
+        public long CollectOfflineEarnings()
+        {
+            if (PendingOffline == null) return 0;
+            long coins = PendingOffline.Value.Coins;
+            PendingOffline = null;
+            Wallet.AddCoins(coins);
+            return coins;
         }
 
         private void RaiseChanged() => Changed?.Invoke();

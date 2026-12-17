@@ -61,6 +61,9 @@ public class ProfileService : MonoBehaviour
         if (Profile != null) { Save(); Profile.Changed -= OnProfileChanged; }
 
         Profile = new Profile(Catalog, Read(slot));
+        // Before the save below moves the last-save time: coins earned while away wait for the UI to collect.
+        var offline = Profile.CheckOfflineEarnings(DateTime.UtcNow);
+        if (offline != null) Debug.Log($"[ProfileService] Offline earnings waiting: {offline.Value.Coins} coins for {offline.Value.CappedTime}");
         Profile.Changed += OnProfileChanged;
         ActiveSlot = slot;
         GameServices.Container.RegisterSingleton(this);
@@ -99,7 +102,7 @@ public class ProfileService : MonoBehaviour
         }
     }
 
-    private static SaveDataV2 Read(int slot)
+    private SaveDataV2 Read(int slot)
     {
         string path = PathFor(slot);
         if (File.Exists(path))
@@ -120,7 +123,7 @@ public class ProfileService : MonoBehaviour
             Debug.Log($"[ProfileService] Migrating old save slot{slot}.json (coins only).");
             return SaveMigration.FromLegacyJson(File.ReadAllText(LegacyPathFor(slot)), DateTime.UtcNow);
         }
-        return SaveDataV2.CreateNew(DateTime.UtcNow);
+        return Profile.NewSave(Catalog, DateTime.UtcNow);
     }
 
     private void OnProfileChanged()

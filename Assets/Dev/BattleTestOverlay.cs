@@ -62,6 +62,10 @@ public class BattleTestOverlay : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.RightBracket)) StepStage(profile, +1);
         if (Input.GetKeyDown(KeyCode.C)) profile.Wallet.AddCoins(5000);
         if (Input.GetKeyDown(KeyCode.U)) SpendOnUpgrades(profile);
+        if (Input.GetKeyDown(KeyCode.D)) profile.Wallet.AddDrives(10);
+        if (Input.GetKeyDown(KeyCode.P))
+            foreach (var perk in profile.Perks)
+                if (profile.TryUnlockPerk(perk.Id)) break;
 
         bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         var squad = profile.Squad;
@@ -111,7 +115,7 @@ public class BattleTestOverlay : MonoBehaviour
 
         sb.Clear();
         sb.AppendLine("<b>BATTLE TEST</b>  1/2/3 speed · R retreat · click = fire boost");
-        sb.AppendLine("[ ] stage (next run) · C +5k coins · U spend on upgrades · F1-F4 stance · Shift+F1-F4 priority");
+        sb.AppendLine("[ ] stage (next run) · C +5k coins · D +10 drives · U spend on upgrades · P buy next perk · F1-F4 stance · Shift+F1-F4 priority");
 
         var profile = ProfileService.Instance.Profile;
         if (profile != null)
@@ -121,6 +125,9 @@ public class BattleTestOverlay : MonoBehaviour
             var best = profile.BestSeconds(sel);
             sb.AppendLine($"<b>Profile</b> (dev slot): {profile.Coins:N0} coins · {profile.Drives} drives · power {profile.Power:N0}");
             sb.AppendLine($"Selected stage {sel} (rec. power {rec:N0}) · best {(best.HasValue ? RunRewardCollector.FormatTime(best.Value) : "--")} · cleared {profile.Data.clearedStageIds.Count}/10");
+            var owned = new System.Collections.Generic.List<string>();
+            foreach (var perk in profile.Perks) if (profile.IsPerkUnlocked(perk.Id)) owned.Add(perk.Name);
+            sb.AppendLine($"Perks: {(owned.Count > 0 ? string.Join(", ", owned) : "none")} (next run)   In this run: {RunPerks.Active.Count}");
             var squad = profile.Squad;
             for (int i = 0; i < squad.Count; i++)
             {

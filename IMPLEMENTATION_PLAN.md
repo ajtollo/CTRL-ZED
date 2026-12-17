@@ -150,6 +150,7 @@ Rule for new code: **pure C# for formulas and rules** (cost curves, power, offli
 | 4.1 | **OSService** | HP and regen levels (Coins, curves in config); values applied to `OSCore` at run start. Removes OS EXP purchase and repair. |
 | 4.2 | **OS perks** | Reuse `StatusEffectData` and the Antivirus buffs as perks; unlock with Drives; apply at run start through `StatusEffectManager`. |
 | 4.3 | **OfflineEarningsService** | On load: `elapsed = clamp(now − lastSaveUtc, 0, 8h)`; `coins = elapsed × rate`, where `rate` comes from the furthest cleared stage and best Endless wave. Ignore negative time (clock changed). Grant, save, publish `OfflineEarningsEvent { coins, elapsed }`. |
+| 4.4 | **Done (Phase 4 pass)** | OS HP/regen upgrades applied to `OSCore`. Six perks in `PerkCatalog` (four enemy banes +25% damage, slow breach +20% interval, coin magnet +15%); first three buyable from the start, the rest after the 1-5 boss; applied each run through `RunPerks` and listed in `RunStartedEvent.PerkIds` for status icons. Offline earnings: 12 coins/min per furthest cleared stage, 8 h cap, worked out on slot load, collected by the UI. Removing the old OS EXP purchase and repair moves to Phase 6 with 2.11 (old menus still use them). |
 
 **Tests:** offline earnings with 0, normal, over-cap and negative elapsed time.
 

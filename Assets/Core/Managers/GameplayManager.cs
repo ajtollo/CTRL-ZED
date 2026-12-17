@@ -278,6 +278,10 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
         if (clickBoost == null) clickBoost = ClickBoostController.Create(transform);
         if (rewardCollector == null) rewardCollector = RunRewardCollector.Create(transform, profile, Stage);
         else rewardCollector.Begin(profile, Stage);
+
+        RunPerks.Set(profile.GetPerkEffects());
+        if (RunPerks.Active.Count > 0)
+            Debug.Log($"[GameplayManager] Perks active: {string.Join(", ", System.Linq.Enumerable.Select(RunPerks.Active, p => p.Name))}");
         gameplayUI.StartStateSetup();
 
         SetupSquad(profile);
@@ -289,6 +293,7 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
             WaveCount = Stage.Waves.Count,
             ParSeconds = Stage.ParSeconds,
             IsBoss = Stage.IsBoss,
+            PerkIds = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(RunPerks.Active, p => p.Id)),
         });
     }
 

@@ -82,7 +82,11 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
 
         // DEF reduces each hit, minimum 1 (same rule as ships). Kill-all passes float.MaxValue.
         if (damage > 0f && damage < float.MaxValue)
+        {
+            // Bane perks: more damage against one enemy family.
+            if (SpawnInfo != null) damage *= (float)RunPerks.Current.DamageMultiplier(SpawnInfo.Family);
             damage = Mathf.Max(damage - GetDefense(), 1f);
+        }
 
         if (damage != -1) ServiceLocator.Get<IDamageNumberService>().CreateNumber(damage, transform.position);
 

@@ -51,6 +51,8 @@ public struct RunStartedEvent
     public int WaveCount;
     public double ParSeconds;
     public bool IsBoss;
+    /// <summary>Ids of the OS perks active this run (show as status icons; details in RunPerks.Active).</summary>
+    public string[] PerkIds;
 }
 
 /// <summary>A ship auto-cast one of its skills.</summary>
