@@ -24,4 +24,8 @@ MonoBehaviour:
   movementSpeed: 3
   detectionRange: 5
   stopDistance: 1
+  role: 1
+  attackRange: 5.5
+  fireInterval: 2.0
+  shotSpeed: 8
   lootDrops: []

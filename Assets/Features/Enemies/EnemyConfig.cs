@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using CtrlZed.Logic.Combat;
 
 [CreateAssetMenu(menuName = "Configs/Enemy")]
 public class EnemyConfig : ScriptableObject
@@ -20,6 +21,16 @@ public class EnemyConfig : ScriptableObject
 
     public float detectionRange = 5f;
     public float stopDistance = 1f;
+
+    [Header("Attack")]
+    [Tooltip("Charger: hits on contact. Shooter: stops at range and shoots ships (or the core). Siege: shoots the core from range.")]
+    public EnemyRole role = EnemyRole.Charger;
+    [Tooltip("Ranged roles: how far away it stops and fires (world units).")]
+    public float attackRange = 6f;
+    [Tooltip("Ranged roles: seconds between shots.")]
+    public float fireInterval = 1.8f;
+    [Tooltip("Ranged roles: shot speed (world units per second).")]
+    public float shotSpeed = 8f;
 
     [Header("Misc")]
     public List<LootDropData> lootDrops;

@@ -17,4 +17,10 @@ public interface IGameplayManager
     // State Transitions
     UniTask SetState(GameplayState newState);
     void TriggerEndGame();
+
+    // Auto-battle run
+    /// <summary>End the run early, keeping what was earned. Called by UI.</summary>
+    void Retreat();
+    /// <summary>Why the last run ended, or null while a run is in progress.</summary>
+    RunEndReason? LastRunEndReason { get; }
 }

@@ -15,4 +15,7 @@ public interface IFollowerManager
 
     Transform GetCurrentTarget();
     CharacterBattleState GetCurrentTargetBattleState();
+
+    /// <summary>All ships in the squad, alive or dead.</summary>
+    IReadOnlyList<PlayerGameplayService> GetShips();
 }

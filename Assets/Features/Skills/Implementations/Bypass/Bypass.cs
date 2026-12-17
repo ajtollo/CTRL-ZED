@@ -6,7 +6,7 @@ using UnityEngine;
 /// Bypass Skill - Performs a powerful dash that kills all enemies on contact
 /// Allows the player to quickly eliminate enemies while repositioning
 /// </summary>
-public class Bypass : MonoBehaviour, ISkill
+public class Bypass : MonoBehaviour, ISkill, ISkillAutoCast
 {
     [Header("Assigned Via Execution time -- Dont touch")]
     [SerializeField] private SkillConfig config;
@@ -20,6 +20,11 @@ public class Bypass : MonoBehaviour, ISkill
     [Tooltip("Collision radius for detecting enemies during dash")]
     public float collisionRadius = 1.5f;
 
+    [Header("Auto-cast")]
+    [Tooltip("Escape dash when at least autoCastMinEnemies enemies are within this radius of the caster.")]
+    [SerializeField] private float autoCastRadius = 2f;
+    [SerializeField] private int autoCastMinEnemies = 3;
+
     [Header("Visual Feedback")]
     [SerializeField] private GameObject vfx;
     private AudioSource audioSource;
@@ -32,6 +37,7 @@ public class Bypass : MonoBehaviour, ISkill
     private List<EnemyService> hitEnemies = new List<EnemyService>();
     private bool isDashingBypass = false;
     private float dashEndTime;
+    private Coroutine dashTick;
 
     public void Initialize(SkillConfig config, GameObject user)
     {
@@ -82,13 +88,8 @@ public class Bypass : MonoBehaviour, ISkill
 
         lastUsedTime = Time.time;
 
-        // Get movement input direction
-        Vector2 moveInput = InputService.Instance != null ? InputService.Instance.MoveInput : Vector2.zero;
-        if (moveInput.magnitude < 0.1f)
-        {
-            // Default to facing direction or last move direction
-            moveInput = Vector2.right; // Default direction if no input
-        }
+        // No player input: dash away from the enemies crowding the caster.
+        Vector2 dashDirection = SkillTargeting.EscapeDirection(user.transform.position);
 
         // Start the bypass dash
         float dashDuration = config.skillLifetime > 0 ? config.skillLifetime : 0.3f;
@@ -97,7 +98,12 @@ public class Bypass : MonoBehaviour, ISkill
         hitEnemies.Clear();
 
         // Trigger dash with override
-        playerDash.HandleDashInput(true, moveInput, true, bypassDashMultiplier);
+        playerDash.HandleDashInput(true, dashDirection, true, bypassDashMultiplier);
+        // PlayerDash only counts a dash down when HandleDashInput is called every frame,
+        // which used to happen only for the player-controlled ship. Tick it here so the
+        // dash ends on every ship.
+        if (dashTick != null) StopCoroutine(dashTick);
+        dashTick = StartCoroutine(TickDashUntilDone(playerDash));
 
         // Enable collision detection
         if (bypassHitbox != null)
@@ -122,6 +128,27 @@ public class Bypass : MonoBehaviour, ISkill
 
         // Schedule cleanup
         StartCoroutine(EndBypassAfterDuration(dashDuration));
+    }
+
+    /// <summary>
+    /// Escape dash: 3+ enemies within 2 units of the caster, and not already dashing.
+    /// (The asset's cooldown is 0, so the "not dashing" check is what stops it re-casting every check.)
+    /// </summary>
+    public bool ShouldAutoCast(AutoCastContext context)
+    {
+        if (isDashingBypass) return false;
+        if (playerDash != null && playerDash.IsDashing) return false;
+        return context.EnemiesWithin(autoCastRadius) >= autoCastMinEnemies;
+    }
+
+    private IEnumerator TickDashUntilDone(PlayerDash dash)
+    {
+        while (dash != null && dash.IsDashing)
+        {
+            yield return null;
+            if (dash != null) dash.HandleDashInput(false, Vector2.zero);
+        }
+        dashTick = null;
     }
 
     private void Update()

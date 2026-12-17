@@ -16,6 +16,7 @@ public struct EnemyDefeatedEvent
 {
     public EntityId EnemyId;
     public Vector3 Position;
+    public bool Leaked; // reached the OS core instead of being killed (no loot)
 }
 
 public struct EnemyReachedGoalEvent

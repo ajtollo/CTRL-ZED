@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Block : MonoBehaviour, ISkill, IStatProvider
+public class Block : MonoBehaviour, ISkill, IStatProvider, ISkillAutoCast
 {
     [Header("Assigned Via Execution time -- Dont touch")]
     [SerializeField] private SkillConfig config;
@@ -13,6 +13,11 @@ public class Block : MonoBehaviour, ISkill, IStatProvider
     // Kinda fix but extendable for block skill
     public float pushRadius = 10f;   // configurable
     public float pushForce = 50f;   // configurable
+
+    [Header("Auto-cast")]
+    [Tooltip("Cast when at least autoCastMinEnemies enemies are within this radius of the caster.")]
+    [SerializeField] private float autoCastRadius = 2.5f;
+    [SerializeField] private int autoCastMinEnemies = 2;
 
     // Internally referenced and controlled
     private Animator vfxAnimator;
@@ -35,20 +40,28 @@ public class Block : MonoBehaviour, ISkill, IStatProvider
             vfxAnimator = vfx.GetComponent<Animator>(); // play start animation
         }
         Debug.Log($"{user.name} used {config.skillName}");
-        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(state));
+        // Pass this cast's VFX to its own coroutine: cooldown == lifetime, so the next auto-cast
+        // can start in the same frame the previous one expires and would overwrite the fields.
+        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(state, vfx, vfxAnimator));
     }
-    private IEnumerator RemoveAfterLifetime(CharacterBattleState state)
+
+    public bool ShouldAutoCast(AutoCastContext context)
     {
-        vfxAnimator.SetTrigger("Trigger"); // play active animation by trigger once
+        return context.EnemiesWithin(autoCastRadius) >= autoCastMinEnemies;
+    }
+
+    private IEnumerator RemoveAfterLifetime(CharacterBattleState state, GameObject castVfx, Animator castAnimator)
+    {
+        if (castAnimator != null) castAnimator.SetTrigger("Trigger"); // play active animation by trigger once
         yield return new WaitForSeconds(config.skillLifetime);
-        Destroy(vfx);
+        Destroy(castVfx);
         state.RemoveStatProvider(this);
         Debug.Log($"{user.name} {config.skillName} expired");
-        vfxAnimator.SetTrigger("Trigger"); // play close animation by trigger once
+        if (castAnimator != null) castAnimator.SetTrigger("Trigger"); // play close animation by trigger once
 
         yield return new WaitForSeconds(0.2f); // Wait for animator to wind-up
         var sr = user.GetComponent<SpriteRenderer>();
-        StartCoroutine(FlashSprite(sr));
+        if (sr != null) StartCoroutine(FlashSprite(sr));
         Collider2D[] hits = Physics2D.OverlapCircleAll(user.transform.position, pushRadius);
         foreach (var hit in hits)
         {

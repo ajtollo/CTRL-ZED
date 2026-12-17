@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Disable : MonoBehaviour, ISkill, IStatProvider
+public class Disable : MonoBehaviour, ISkill, IStatProvider, ISkillAutoCast
 {
     [Header("Assigned Via Execution time -- Dont touch")]
     [SerializeField] private SkillConfig config;
@@ -18,7 +18,10 @@ public class Disable : MonoBehaviour, ISkill, IStatProvider
     public float slowRadius = 5f;
     public float slowAmount = 0.3f;
     private CircleCollider2D triggerCollider;
-    public List<EnemyService> enemiesInRange;
+    public List<EnemyService> enemiesInRange = new List<EnemyService>();
+    // Casts whose lifetime hasn't ended yet. Cooldown == lifetime, so a new auto-cast can start
+    // in the same frame the previous one expires; only the last expiry clears the effect.
+    private int activeCasts;
 
     private void Awake()
     {
@@ -40,12 +43,14 @@ public class Disable : MonoBehaviour, ISkill, IStatProvider
     {
         if (!CanActivate()) return;
         isActivate = true;
+        activeCasts++;
         lastUsedTime = Time.time;
         var state = user.GetComponent<PlayerGameplayService>()?.GetCharacterState();
         state.isDisabled = true;
+        GameObject castVfx = null;
         if (config.vfxPrefab != null)
         {
-            vfx = Instantiate(config.vfxPrefab, user.transform.position, Quaternion.identity, user.transform);
+            vfx = castVfx = Instantiate(config.vfxPrefab, user.transform.position, Quaternion.identity, user.transform);
             // Match size to slow radius
             float scale = slowRadius * 2f; // diameter = radius * 2
             vfx.transform.localScale = new Vector3(scale, scale, 1f);
@@ -65,12 +70,21 @@ public class Disable : MonoBehaviour, ISkill, IStatProvider
             if (enemyService != null && !enemiesInRange.Contains(enemyService))
             {
                 enemiesInRange.Add(enemyService);
-                hit.GetComponent<EnemyFollow>().ApplySlow(slowAmount);
+                hit.GetComponent<EnemyFollow>()?.ApplySlow(slowAmount);
             }
         }
 
         Debug.Log($"{user.name} used {config.skillName}");
-        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(state));
+        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(state, castVfx));
+    }
+
+    /// <summary>
+    /// Cast when an enemy is inside the slow radius. Disable is an area effect around the caster,
+    /// so "prefer the toughest" only means the toughest enemy in range is the trigger.
+    /// </summary>
+    public bool ShouldAutoCast(AutoCastContext context)
+    {
+        return SkillTargeting.ToughestEnemy(context.CasterPosition, slowRadius) != null;
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
@@ -78,8 +92,9 @@ public class Disable : MonoBehaviour, ISkill, IStatProvider
         if (!isActivate) return;
         if (collision.CompareTag("Enemy"))
         {
-            enemiesInRange.Add(collision.GetComponent<EnemyService>());
-            collision.GetComponent<EnemyFollow>().ApplyStun(slowAmount);
+            var enemy = collision.GetComponent<EnemyService>();
+            if (enemy != null && !enemiesInRange.Contains(enemy)) enemiesInRange.Add(enemy);
+            collision.GetComponent<EnemyFollow>()?.ApplyStun(slowAmount);
         }
     }
     private void OnTriggerExit2D(Collider2D collision)
@@ -89,14 +104,30 @@ public class Disable : MonoBehaviour, ISkill, IStatProvider
         if (collision.CompareTag("Enemy"))
         {
             enemiesInRange.Remove(collision.GetComponent<EnemyService>());
-            collision.GetComponent<EnemyFollow>().ClearStun();
+            collision.GetComponent<EnemyFollow>()?.ClearStun();
         }
     }
-    private IEnumerator RemoveAfterLifetime(CharacterBattleState state)
+    private IEnumerator RemoveAfterLifetime(CharacterBattleState state, GameObject castVfx)
     {
         yield return new WaitForSeconds(config.skillLifetime);
-        Destroy(vfx);
+        if (castVfx != null) Destroy(castVfx);
+        activeCasts = Mathf.Max(0, activeCasts - 1);
+        if (activeCasts > 0) yield break; // a newer cast is still running and owns the effect
+
         state.isDisabled = false;
+        // Release enemies this skill slowed/stunned; previously they stayed affected after expiry.
+        for (int i = enemiesInRange.Count - 1; i >= 0; i--)
+        {
+            var enemy = enemiesInRange[i];
+            if (enemy == null) continue;
+            var follow = enemy.GetComponent<EnemyFollow>();
+            if (follow != null)
+            {
+                follow.ClearSlow();
+                follow.ClearStun();
+            }
+        }
+        enemiesInRange.Clear();
         isActivate = false;
         var sr = user.GetComponent<SpriteRenderer>();
         if (sr != null)

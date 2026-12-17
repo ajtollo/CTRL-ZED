@@ -8,6 +8,7 @@ public class StateMachine : IStateMachine
 {
     public IState CurrentState { get; private set; }
     private bool _isTransitioning;
+    public bool IsTransitioning => _isTransitioning;
 
     public void ChangeState(IState newState)
     {

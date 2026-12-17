@@ -16,6 +16,8 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
     private float levelMultiplier;
 
     public bool isDead => currentHP <= 0;
+    public float CurrentHP => currentHP;
+    private bool hasDied;
     private readonly List<IStatProvider> statProviders = new();
 
     // Cached service references
@@ -65,7 +67,13 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
 
     public void TakeDamage(float damage, GameObject source = null)
     {
+        if (hasDied) return;
+
         soundService.Play(SoundCategory.Gameplay, SoundType.Gameplay_Damage);
+
+        // DEF reduces each hit, minimum 1 (same rule as ships). Kill-all passes float.MaxValue.
+        if (damage > 0f && damage < float.MaxValue)
+            damage = Mathf.Max(damage - GetDefense(), 1f);
 
         if (damage != -1) ServiceLocator.Get<IDamageNumberService>().CreateNumber(damage, transform.position);
 
@@ -76,13 +84,26 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
         }
     }
 
+    /// <summary>
+    /// Called by OSCore when this enemy reaches the core. Despawns without loot;
+    /// still counts toward wave progress so the wave can finish.
+    /// </summary>
+    public void Leak()
+    {
+        if (hasDied) return;
+        Die(isSilent: true, leaked: true);
+    }
+
     public void SilentKill()
     {
         Die(notifyWaveSystem: false, isSilent: true);
     }
 
-    private void Die(bool isSilent = false, bool notifyWaveSystem = true)
+    private void Die(bool isSilent = false, bool notifyWaveSystem = true, bool leaked = false)
     {
+        if (hasDied) return;
+        hasDied = true;
+
         if (config.destroyEffect != null)
             Instantiate(config.destroyEffect, transform.position, Quaternion.identity);
 
@@ -90,7 +111,8 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
         SceneEventBus.Publish(new EnemyDefeatedEvent
         {
             EnemyId = GetEntityId(),
-            Position = transform.position
+            Position = transform.position,
+            Leaked = leaked
         });
 
         // Still need direct call for silent kills (no wave report)
@@ -144,8 +166,9 @@ public class EnemyService : MonoBehaviour, IStatHandler, IDamageable
     }
     private void OnCollisionEnter2D(Collision2D collision)
     {
+        // Any alive ship takes contact damage (ships have a short immunity window after a hit).
         var player = collision.gameObject.GetComponent<PlayerGameplayService>();
-        if (player != null && player.isControlled)
+        if (player != null && !player.isDead)
         {
             Debug.Log($"Enemy Dealt Damage to player {GetAttack()}");
             player.TakeDamage(GetAttack());

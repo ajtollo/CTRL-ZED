@@ -79,6 +79,8 @@ Rule for new code: **pure C# for formulas and rules** (cost curves, power, offli
 | 1.10 | **RunController** | States: Start → Playing → End. End reasons: `Victory` (last wave cleared), `Defeat` (`OSDestroyedEvent`), `Retreat` (called by the UI later). Remove Revive state, team switching, `deadTeams`, tutorial team generation. Publishes `RunEndedEvent { reason, stageId }`. |
 | 1.11 | **Run speed** | `RunSpeed.Set(1 | 2 | 3)` via `Time.timeScale`; reset to 1 on run end and on leaving the scene. |
 | 1.12 | **Temporary run loadout** | Until Phase 2: squad = one ship of each class at base stats, stage = first level. Lets the scene be played immediately. |
+| 1.13 | **Click boost** | Idle-clicker mechanic: ships fire at their normal rate on their own; each click fills a meter that multiplies squad fire rate (up to 2.5x), draining after 0.3s without clicks. Logic in `CtrlZed.Logic.Combat.ClickBoost` (tested); `ClickBoostController` feeds clicks, `Weapon` reads `FireRateBoost.Multiplier`. UI reads `ClickBoostController.Meter`. |
+| 1.14 | **Enemy roles** | `EnemyConfig.role`: **Charger** (Botnet, Malware) hits on contact; **Shooter** (Spyware) stops at `attackRange` and shoots ships, or the core if no ship is near; **Siege** (Ransomware) ignores ships and shoots the core from range. Shots hit the first ship or core they touch and use the ships' DEF and 2s immunity. Rules in `CtrlZed.Logic.Combat.EnemyTactics` (tested); `EnemyShot` is the projectile. |
 
 ### Auto-cast rules (initial)
 

@@ -24,6 +24,10 @@ MonoBehaviour:
   movementSpeed: 3
   detectionRange: 5
   stopDistance: 1
+  role: 2
+  attackRange: 7.5
+  fireInterval: 2.5
+  shotSpeed: 6
   lootDrops:
   - item: {fileID: 11400000, guid: 38deaf929d122d948b62d1f7b2761457, type: 2}
     amount: 3332

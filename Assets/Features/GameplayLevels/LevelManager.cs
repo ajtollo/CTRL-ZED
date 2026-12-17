@@ -48,6 +48,17 @@ public class LevelManager : MonoBehaviour, ILevelManager
     }
     public List<LevelData> GetAllLevels() => allLevels;
     public LevelData GetActiveLevel() => activeLevel;
+
+    public LevelData GetDefaultLevel()
+    {
+        var campaign = allLevels
+            .Where(l => l != null && l.levelID != "0")
+            .OrderBy(l => int.TryParse(l.levelID, out var n) ? n : int.MaxValue)
+            .ThenBy(l => l.levelID)
+            .ToList();
+        if (campaign.Count == 0) return allLevels.FirstOrDefault(l => l != null);
+        return campaign.FirstOrDefault(l => !IsLevelComplete(l.levelID)) ?? campaign[0];
+    }
     // This is depends on GameStateManager
     public async UniTask LoadScene(GameState gameState)
     {

@@ -6,7 +6,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine.UI;
 
 public enum GameplayState { None, Start, Playing, Revive, End }
-public enum GameplayEndGameState { DeathOnTimer, LevelComplete }
+public enum GameplayEndGameState { DeathOnTimer, LevelComplete, Retreat }
 // This is the brain for this scene.
 public class GameplayManager : MonoBehaviour, IGameplayManager
 {
@@ -27,6 +27,10 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     [SerializeField] private FollowerManager followerManager;
     [SerializeField] private PlayerGameplayManager playerGameplayManager;
 
+    [Header("Auto-battle")]
+    [Tooltip("Seconds between a wave ending (or the stage loading) and the next wave starting.")]
+    [SerializeField] private float autoStartDelay = 1.5f;
+
     [Header("Tutorial")]
     [SerializeField] private LevelData tutorialLevel;
 
@@ -35,6 +39,9 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     public bool IsGameActive { get; set; } = false;
     public GameplayEndGameState EndGameState { get; set; }
     public GameplayState CurrentState { get; private set; } = GameplayState.None;
+    public RunEndReason? LastRunEndReason { get; private set; }
+    private OSCore osCore;
+    private ClickBoostController clickBoost;
 
     public string ActiveTeamID
     {
@@ -143,36 +150,78 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
         endState = new GameplayEndState(this);
         isInitialized = true;
 
-        SceneEventBus.Subscribe<GameplayPlayerDeathEvent>(HandleDeath);
+        SceneEventBus.Subscribe<OSDestroyedEvent>(HandleOSDestroyed);
         SceneEventBus.Subscribe<WaveCompletedEvent>(HandleWaveComplete);
         Debug.Log("[GameplayManager] Initialized");
     }
     #region  Gameplay Events
-    private void HandleDeath(GameplayPlayerDeathEvent evt)
+    private void OnDestroy()
     {
-        // reviveCount
-        gameplayUI.revivePanel.SetDisplay(true);
+        SceneEventBus.Unsubscribe<OSDestroyedEvent>(HandleOSDestroyed);
+        SceneEventBus.Unsubscribe<WaveCompletedEvent>(HandleWaveComplete);
+        RunSpeed.Reset();
+        if (Instance == this) Instance = null;
     }
+
+    private void HandleOSDestroyed(OSDestroyedEvent evt) => EndRun(RunEndReason.Defeat);
     private void HandleWaveComplete(WaveCompletedEvent evt)
     {
         if (!evt.IsLastWave)
         {
-            SetState(GameplayState.Start); // Reset with new set
+            SetState(GameplayState.Start).Forget(); // next wave starts automatically
         }
         else
         {
-            EndGameState = GameplayEndGameState.LevelComplete;
-            SetState(GameplayState.End); // Level Complete
+            EndRun(RunEndReason.Victory);
         }
+    }
+
+    /// <summary>Ends the run once: stops waves, publishes RunEndedEvent and enters the End state.</summary>
+    private void EndRun(RunEndReason reason)
+    {
+        if (LastRunEndReason.HasValue) return;
+        LastRunEndReason = reason;
+
+        EndGameState = reason switch
+        {
+            RunEndReason.Victory => GameplayEndGameState.LevelComplete,
+            RunEndReason.Retreat => GameplayEndGameState.Retreat,
+            _ => GameplayEndGameState.DeathOnTimer,
+        };
+
+        waveManager.PauseWave(true);
+        RunSpeed.Reset();
+
+        var stageId = ServiceLocator.TryGet<ILevelManager>()?.activeLevel?.levelID;
+        Debug.Log($"[GameplayManager] Run ended: {reason} (stage {stageId})");
+        SceneEventBus.Publish(new RunEndedEvent { Reason = reason, StageId = stageId });
+
+        SetState(GameplayState.End).Forget();
+    }
+
+    public void Retreat() => EndRun(RunEndReason.Retreat);
+
+    /// <summary>Called by the Start state: begins the next wave after a short pause.</summary>
+    public void QueueAutoStart() => AutoStartAsync().Forget();
+
+    private async UniTaskVoid AutoStartAsync()
+    {
+        await UniTask.Delay(TimeSpan.FromSeconds(autoStartDelay), cancellationToken: destroyCancellationToken);
+        if (CurrentState == GameplayState.Start && !LastRunEndReason.HasValue)
+            await SetState(GameplayState.Playing);
     }
     #endregion
 
     #region Statemachine
-    public UniTask SetState(GameplayState newState)
+    public async UniTask SetState(GameplayState newState)
     {
-        if (CurrentState == newState) return UniTask.CompletedTask;
+        if (CurrentState == newState) return;
 
         CurrentState = newState;
+
+        // The state machine drops changes requested mid-transition; wait for it instead.
+        await UniTask.WaitUntil(() => !stateMachine.IsTransitioning, cancellationToken: destroyCancellationToken);
+        if (CurrentState != newState) return; // superseded while waiting
 
         // Use state machine for state transitions
         switch (CurrentState)
@@ -193,8 +242,6 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
                 stateMachine.ChangeState(endState);
                 break;
         }
-
-        return UniTask.CompletedTask;
     }
     #endregion
 
@@ -202,11 +249,29 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     // Internal methods called by states
     public void SetupLevelInternal()
     {
-        var currentLevel = ServiceLocator.Get<ILevelManager>().activeLevel;
+        var levelManager = ServiceLocator.Get<ILevelManager>();
+        if (levelManager.activeLevel == null)
+        {
+            // No stage selected (e.g. level select not built yet): play the next campaign stage.
+            levelManager.activeLevel = levelManager.GetDefaultLevel();
+            Debug.LogWarning($"[GameplayManager] No level selected, defaulting to '{levelManager.activeLevel?.levelName ?? "NONE"}'");
+        }
+        var currentLevel = levelManager.activeLevel;
+        if (currentLevel == null)
+        {
+            Debug.LogError("[GameplayManager] No levels found in Resources/Levels - cannot start a run.");
+            return;
+        }
 
         parallaxBackground.SetupParallaxLayerMaterial(currentLevel.background);
         waveManager.SetWaveConfig(currentLevel.waveSet.waves);
         soundService.Play(SoundCategory.BGM, SoundType.BGM_Gameplay1, 0.5f);
+
+        // Auto-battle: the OS core sits at the arena centre (full HP each run); clicks boost fire rate.
+        LastRunEndReason = null;
+        if (osCore == null) osCore = OSCore.Create(followerManager.ArenaCenter, playerManager.playerService);
+        else osCore.Initialize(playerManager.playerService);
+        if (clickBoost == null) clickBoost = ClickBoostController.Create(transform);
         gameplayUI.StartStateSetup();
 
         var teams = ServiceLocator.Get<ITeamManager>().GetActiveTeam();
@@ -279,7 +344,7 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
     }
     #endregion
 
-    public void TriggerEndGame() => SetState(GameplayState.End).Forget();
+    public void TriggerEndGame() => EndRun(RunEndReason.Defeat);
 
     private void StartWave()
     {

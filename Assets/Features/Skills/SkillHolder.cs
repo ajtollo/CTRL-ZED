@@ -31,13 +31,15 @@ public class SkillHolder : MonoBehaviour
             Debug.LogError($"Skill prefab {config.skillPrefab.name} does not implement ISkill");
         }
     }
+    public ISkill GetSkill(int index) => index >= 0 && index < skills.Length ? skills[index] : null;
+
     public void UseSkill(int index)
     {
         if (index < 0 || index >= skills.Length) return;
         if (skills[index] != null && skills[index].CanActivate())
         {
             skills[index].Activate();
-            skillEventChannel.OnSkillUsed?.Invoke(index, skills[index].GetSkillConfig().cooldown);
+            skillEventChannel?.OnSkillUsed?.Invoke(index, skills[index].GetSkillConfig().cooldown);
         }
     }
 }

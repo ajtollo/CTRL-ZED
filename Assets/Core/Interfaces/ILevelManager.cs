@@ -10,6 +10,12 @@ public interface ILevelManager
     LevelData GetLevelByID(string id);
     List<LevelData> GetAllLevels();
     LevelData GetActiveLevel();
+
+    /// <summary>
+    /// Stage to play when none was selected: the first campaign level not yet cleared,
+    /// or the first campaign level if all are cleared. Excludes the tutorial (levelID "0").
+    /// </summary>
+    LevelData GetDefaultLevel();
     UniTask LoadScene(GameState gameState);
 
     // Level unlock and completion

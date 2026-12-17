@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Frenzy : MonoBehaviour, ISkill, IStatProvider
+public class Frenzy : MonoBehaviour, ISkill, IStatProvider, ISkillAutoCast
 {
     [Header("Assigned Via Execution time -- Dont touch")]
     [SerializeField] private SkillConfig config;
@@ -12,12 +12,24 @@ public class Frenzy : MonoBehaviour, ISkill, IStatProvider
     [Header("Modifier")]
     [SerializeField] private List<StatModifierData> stats;
 
+    [Header("Auto-cast")]
+    [Tooltip("Cast when an enemy is within this radius of the caster.")]
+    [SerializeField] private float autoCastRadius = SkillAutoCaster.DefaultEngageRadius;
+
 
     // Internally referenced and controlled
     private Animator vfxAnimator;
     private GameObject vfx;
 
     public float increasedRate = 10;
+
+    // Fire rate before the first overlapping cast, and how many casts are still running.
+    // Cooldown == lifetime, so a new auto-cast can start in the same frame the previous one
+    // expires; without this the new cast would capture the boosted rate as "previous" and
+    // the ship would keep the boosted fire rate forever.
+    private float originalRate;
+    private int activeCasts;
+
     public void Initialize(SkillConfig config, GameObject user)
     {
         this.config = config;
@@ -28,7 +40,8 @@ public class Frenzy : MonoBehaviour, ISkill, IStatProvider
         if (!CanActivate()) return;
         var state = user.GetComponent<PlayerGameplayService>();
         lastUsedTime = Time.time;
-        var prevRate = state.GetFirerate();
+        if (activeCasts == 0) originalRate = state.GetFirerate();
+        activeCasts++;
         state.UpdateFireRate(increasedRate);
         if (config.vfxPrefab != null)
         {
@@ -36,12 +49,19 @@ public class Frenzy : MonoBehaviour, ISkill, IStatProvider
             vfx.transform.localScale = new Vector3(2f, 2f, 1f);
             Destroy(vfx, vfx.GetComponent<Animator>().GetCurrentAnimatorStateInfo(0).length);
         }
-        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(prevRate, state));
+        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(state));
     }
-    private IEnumerator RemoveAfterLifetime(float prevRate, PlayerGameplayService state)
+
+    public bool ShouldAutoCast(AutoCastContext context)
+    {
+        return context.EnemiesWithin(autoCastRadius) > 0;
+    }
+
+    private IEnumerator RemoveAfterLifetime(PlayerGameplayService state)
     {
         yield return new WaitForSeconds(config.skillLifetime);
-        state.UpdateFireRate(prevRate);
+        activeCasts = Mathf.Max(0, activeCasts - 1);
+        if (activeCasts == 0) state.UpdateFireRate(originalRate);
     }
     public bool CanActivate()
     {

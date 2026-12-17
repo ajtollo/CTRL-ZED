@@ -13,6 +13,9 @@ public class PlayerGameplayService : MonoBehaviour, IStatHandler, IDamageable
     [SerializeField] private bool inputEnabled = false;
     public bool isControlled = false;
 
+    /// <summary>When true, enemies ignore this ship (set by the Stealth skill).</summary>
+    public bool IsStealthed { get; set; }
+
     // Cached DI references
     private IGameplayManager gameplayManager;
     private IFollowerManager followerManager;
@@ -36,7 +39,9 @@ public class PlayerGameplayService : MonoBehaviour, IStatHandler, IDamageable
         playerDash.Initialize(characterData, rb);
 
         playerCombat = GetComponent<PlayerCombat>();
-        playerCombat.Initialize(inputService, characterData);
+        // Ships are fully automatic: no player input reaches combat. ShipAI moves and fires,
+        // SkillAutoCaster casts skills.
+        playerCombat.Initialize(null, characterData);
 
         characterData.onDeath += HandleDeath;
 
@@ -50,17 +55,10 @@ public class PlayerGameplayService : MonoBehaviour, IStatHandler, IDamageable
     }
     void Update()
     {
-        if (gameplayManager == null || !gameplayManager.IsGameActive || !inputEnabled || inputService == null || isDead) return;
+        if (gameplayManager == null || !gameplayManager.IsGameActive || isDead) return;
 
-        Vector2 moveInput = inputService.MoveInput;
-        bool dashPressed = inputService.DashPressed;
-        Vector2 mousePos = inputService.GetMouseWorldPosition();
-        playerMovement.SetInput(moveInput);
-        playerMovement.SetAimTarget(mousePos);
-        playerDash.HandleDashInput(dashPressed, moveInput);
-
+        // Immunity timer and queued commands. Movement and firing come from ShipAI.
         playerCombat.TickUpdate();
-        playerCombat.HandleSkillInput();
     }
 
     // Setting Dependencies
@@ -90,19 +88,20 @@ public class PlayerGameplayService : MonoBehaviour, IStatHandler, IDamageable
         gameObject.GetComponent<SpriteRenderer>().color = Color.gray;
         gameObject.layer = LayerMask.NameToLayer("Dead");
 
-        // Character Switching Logic
-        int nextIndex = followerManager.GetAvailableFollower();
+        // Destroyed ships stay down for the rest of the run.
+        if (TryGetComponent<ShipAI>(out var ai)) ai.Halt();
 
-        if (nextIndex != -1)
+        int alive = 0;
+        var ships = followerManager?.GetShips();
+        if (ships != null)
+            foreach (var s in ships)
+                if (s != null && !s.isDead) alive++;
+
+        SceneEventBus.Publish(new ShipDestroyedEvent
         {
-            followerManager.SwitchTo(nextIndex);
-        }
-        else
-        {
-            // No available characters, trigger game over or team defeat
-            followerManager.ResetTarget();
-            SceneEventBus.Publish(new GameplayPlayerDeathEvent());
-        }
+            CharacterId = GetCharacterID(),
+            AliveShips = alive,
+        });
     }
     public bool IsDead() => isDead;
     public string GetCharacterID() => characterData.data.GetID();

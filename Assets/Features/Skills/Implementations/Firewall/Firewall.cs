@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Firewall : MonoBehaviour, ISkill, IStatProvider
+public class Firewall : MonoBehaviour, ISkill, IStatProvider, ISkillAutoCast
 {
     [Header("Assigned Via Execution time -- Dont touch")]
     [SerializeField] private SkillConfig config;
@@ -18,6 +18,10 @@ public class Firewall : MonoBehaviour, ISkill, IStatProvider
     public float damage = 10f;
     public float slowAmount = 0.3f;
 
+    [Header("Auto-cast")]
+    [Tooltip("Cast when at least this many enemies are within range of the caster.")]
+    [SerializeField] private int autoCastMinEnemies = 4;
+
     // Internal References
     private Animator vfxAnimator;
     private GameObject vfx;
@@ -27,6 +31,8 @@ public class Firewall : MonoBehaviour, ISkill, IStatProvider
     private float counter;
     private bool activated = false;
     private Vector3 targetSize;
+    // Casts whose lifetime hasn't ended yet (cooldown == lifetime, so casts can overlap by a frame).
+    private int activeCasts;
 
     private void Awake()
     {
@@ -52,13 +58,15 @@ public class Firewall : MonoBehaviour, ISkill, IStatProvider
         if (!CanActivate()) return;
 
         activated = true;
+        activeCasts++;
         targetSize = Vector3.one * range;
         transform.localScale = Vector3.zero;
         lastUsedTime = Time.time;
         // Spawn VFX and scale it to match range
+        GameObject castVfx = null;
         if (config.vfxPrefab != null)
         {
-            vfx = Instantiate(config.vfxPrefab, user.transform.position, Quaternion.identity, user.transform);
+            vfx = castVfx = Instantiate(config.vfxPrefab, user.transform.position, Quaternion.identity, user.transform);
             vfx.transform.localScale = targetSize * 2f; // diameter scale
         }
 
@@ -70,18 +78,33 @@ public class Firewall : MonoBehaviour, ISkill, IStatProvider
             if (enemyService != null && !enemiesInRange.Contains(enemyService))
             {
                 enemiesInRange.Add(enemyService);
-                hit.GetComponent<EnemyFollow>().ApplySlow(slowAmount);
+                hit.GetComponent<EnemyFollow>()?.ApplySlow(slowAmount);
             }
         }
 
         Debug.Log($"{user.name} used {config.skillName}");
-        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime());
+        user.GetComponent<MonoBehaviour>().StartCoroutine(RemoveAfterLifetime(castVfx));
     }
-    private IEnumerator RemoveAfterLifetime()
+
+    public bool ShouldAutoCast(AutoCastContext context)
+    {
+        return context.EnemiesWithin(range) >= autoCastMinEnemies;
+    }
+
+    private IEnumerator RemoveAfterLifetime(GameObject castVfx)
     {
         yield return new WaitForSeconds(config.skillLifetime);
+        if (castVfx != null) Destroy(castVfx);
+        activeCasts = Mathf.Max(0, activeCasts - 1);
+        if (activeCasts > 0) yield break; // a newer cast owns the effect
         activated = false;
-        Destroy(vfx);
+        // Release slowed enemies; previously they stayed slowed after the firewall ended.
+        foreach (var enemy in enemiesInRange)
+        {
+            if (enemy == null) continue;
+            enemy.GetComponent<EnemyFollow>()?.ClearSlow();
+        }
+        enemiesInRange.Clear();
     }
 
     // Update is called once per frame
@@ -111,26 +134,28 @@ public class Firewall : MonoBehaviour, ISkill, IStatProvider
     }
     private void OnTriggerEnter2D(Collider2D collision)
     {
+        if (!activated) return; // the trigger collider exists all the time; only slow while active
         if (collision.CompareTag("Enemy"))
         {
             var enemy = collision.GetComponent<EnemyService>();
             if (enemy != null && !enemiesInRange.Contains(enemy))
             {
                 enemiesInRange.Add(enemy);
-                collision.GetComponent<EnemyFollow>().ApplySlow(slowAmount);
+                collision.GetComponent<EnemyFollow>()?.ApplySlow(slowAmount);
             }
         }
     }
 
     private void OnTriggerExit2D(Collider2D collision)
     {
+        if (!activated) return;
         if (collision.CompareTag("Enemy"))
         {
             var enemy = collision.GetComponent<EnemyService>();
             if (enemy != null && enemiesInRange.Contains(enemy))
             {
                 enemiesInRange.Remove(enemy);
-                collision.GetComponent<EnemyFollow>().ClearSlow();
+                collision.GetComponent<EnemyFollow>()?.ClearSlow();
             }
         }
     }

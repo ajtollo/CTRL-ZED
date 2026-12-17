@@ -5,6 +5,7 @@ using UnityEngine;
 public interface IEnemyManager
 {
     int ActiveEnemyCount { get; }
+    IReadOnlyList<EnemyService> ActiveEnemies { get; }
     bool InStealth { get; set; }
 
     void Initialize();
