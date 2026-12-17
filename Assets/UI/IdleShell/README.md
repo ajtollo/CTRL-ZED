@@ -2,6 +2,8 @@
 
 The redesigned CTRL-ZED UI from the Figma file "CTRL-ZED Redesign", page "Redesign v2 · Idle (GDD)". It is one persistent frame: top bar, arena, campaign strip and a side panel with tabs.
 
+**Changing the UI yourself:** see [UI_GUIDE.md](UI_GUIDE.md), a step-by-step guide to editing layouts, styles, fonts, icons and buttons by hand.
+
 ## Try it
 
 1. In Unity, choose **CTRL-ZED ▸ Idle Shell ▸ Create Scene**. This creates `Assets/Scenes/IdleShell/IdleShell.unity` and `IdleShellPanelSettings.asset`. No existing scene is changed.
