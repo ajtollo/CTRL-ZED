@@ -281,6 +281,15 @@ public class GameplayManager : MonoBehaviour, IGameplayManager
         gameplayUI.StartStateSetup();
 
         SetupSquad(profile);
+
+        SceneEventBus.Publish(new RunStartedEvent
+        {
+            StageId = Stage.StageId,
+            StageNumber = Stage.StageNumber,
+            WaveCount = Stage.Waves.Count,
+            ParSeconds = Stage.ParSeconds,
+            IsBoss = Stage.IsBoss,
+        });
     }
 
     /// <summary>Spawns the squad: unlocked classes, leader first, each with its upgraded stats.</summary>

@@ -14,6 +14,18 @@ public class SkillAutoCaster : MonoBehaviour
     private SkillHolder holder;
     private IGameplayManager gameplayManager;
     private float nextCheck;
+    private readonly float?[] lastCast = new float?[2];
+
+    public int SkillCount => 2;
+    public SkillHolder Holder => holder;
+
+    /// <summary>Ready / Casting / Cooldown and seconds left for a skill slot (0 or 1).</summary>
+    public CtrlZed.Logic.Combat.SkillStatusInfo GetSkillStatus(int index)
+    {
+        var config = holder != null ? holder.GetSkill(index)?.GetSkillConfig() : null;
+        if (config == null || index < 0 || index >= lastCast.Length) return new CtrlZed.Logic.Combat.SkillStatusInfo(CtrlZed.Logic.Combat.SkillState.Ready, 0);
+        return CtrlZed.Logic.Combat.SkillStatus.Evaluate(Time.time, lastCast[index], config.cooldown, config.skillLifetime);
+    }
 
     public void Initialize(PlayerGameplayService ship, SkillHolder holder)
     {
@@ -40,7 +52,16 @@ public class SkillAutoCaster : MonoBehaviour
                 ? rule.ShouldAutoCast(context)
                 : context.EnemiesWithin(DefaultEngageRadius) > 0;
 
-            if (cast) holder.UseSkill(i);
+            if (!cast) continue;
+            holder.UseSkill(i);
+            lastCast[i] = Time.time;
+            SceneEventBus.Publish(new SkillCastEvent
+            {
+                ClassId = ship.GetCharacterState()?.data?.GetID(),
+                SkillIndex = i,
+                SkillName = skill.GetSkillConfig()?.skillName,
+                Position = ship.transform.position,
+            });
         }
     }
 }
