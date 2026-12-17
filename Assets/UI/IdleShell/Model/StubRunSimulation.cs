@@ -43,7 +43,6 @@ namespace CtrlZed.UI.IdleShell
             public float MaxHp;
             public float Speed;
             public float StunTimer;
-            public float Attack;            // core damage per leak/contact, as a share of OS max HP
             public float Atk;               // flat hit on a ship: Atk - Defense, min 1 (real battle: CharacterBattleState)
             public Ship Target;             // null = heading for the core
             public float RetargetTimer;
@@ -76,9 +75,9 @@ namespace CtrlZed.UI.IdleShell
         private const float SpawnRadius = 1.2f;
         private const float CoreRadius = 0.14f;
         private const float ShipRange = 0.75f;
-        // Squad damage, matching the real battle (Phase 1): EnemyFollow / CharacterBattleState / PlayerCombat.
-        public const float EnemyBaseAtk = 12f;          // per hit before Defense; scaled by wave and Power/rec
-        public const float BossBaseAtk = 36f;
+        // Balance numbers (enemy HP and attack, ship damage, leaks, core shots, early-wave softening)
+        // live in CtrlZed.Logic.Combat.BattleBalance, where they're tested. Only arena geometry and
+        // movement stay here.
         public const float HitImmunitySeconds = 2f;     // PlayerCombat.immunityDuration
         private const float AggroRange = 0.57f;         // 4 world units in arena space
         private const float RetargetInterval = 0.5f;
@@ -89,24 +88,6 @@ namespace CtrlZed.UI.IdleShell
         private const float ShotLifetime = 4f;
         private const float ShotShipRadius = 0.6f / WorldPerArena;
         private const float ShotCoreRadius = 1.3f / WorldPerArena;
-        // Enemy HP before the wave ramp. Tuned so a squad at recommended Power clears close to the
-        // stage plan's par (StagePlanner.KillsPerSecondAtPar). Ship damage scales with Power / recommended.
-        public const float EnemyBaseHp = 600f;
-        /// <summary>Ship damage per shot at level-0 attack and Power = recommended (calibrated: 1-1 at 1.1× rec ≈ 490s vs par 550).</summary>
-        public const float ShipBaseDamage = 140f;
-        /// <summary>Enemy toughness in the first waves of a stage, so a run starts gently.</summary>
-        private static float EarlyWaveHp(int wave) => wave <= 1 ? 0.6f : wave == 2 ? 0.8f : 1f;
-
-        // Stub tuning: enemy shots hit the OS core for this share of their ship-hit damage. With full damage,
-        // stages with several siege/shooter enemies (1-7+) drained the core faster than any squad could win.
-        public const float CoreShotFactor = 0.1f;
-        private static float FamilyHp(EnemyFamily f) => f switch
-        {
-            EnemyFamily.Botnet => 0.7f,      // swarm
-            EnemyFamily.Malware => 1.3f,     // bruiser
-            EnemyFamily.Spyware => 0.9f,
-            _ => 1.1f,                       // ransomware
-        };
 
         private static EnemyRole RoleFor(EnemyFamily f) =>
             f == EnemyFamily.Spyware ? EnemyRole.Shooter : f == EnemyFamily.Ransomware ? EnemyRole.Siege : EnemyRole.Charger;
@@ -152,7 +133,7 @@ namespace CtrlZed.UI.IdleShell
             _plan = StagePlanner.Build(stageNumber > 0 ? stageNumber : CampaignCatalog.StageCount);
             long power = model.Power;
             long rec = stage.RecommendedPower;
-            _strength = Mathf.Clamp(power / (float)Mathf.Max(1, rec), 0.25f, 4f);
+            _strength = (float)BattleBalance.Strength(power, rec);
             _coinMult = model.HasPerk("coin_magnet") ? 1.15f : 1f;
             foreach (EnemyFamily f in new[] { EnemyFamily.Botnet, EnemyFamily.Malware, EnemyFamily.Spyware, EnemyFamily.Ransomware })
                 if (model.HasPerk(StubCatalog.EnemyClassOf(f) + "_bane")) _banes.Add(StubCatalog.EnemyClassOf(f));
@@ -188,8 +169,8 @@ namespace CtrlZed.UI.IdleShell
                     MaxHp = (float)stats.Health,
                     Hp = (float)stats.Health,
                     // Relative to the class's own level-0 attack, so any stat table (stand-in or game) plays the same.
-                    Damage = ShipBaseDamage * _strength * (float)(stats.Attack / System.Math.Max(0.01, baseStats.Attack)),
-                    FireInterval = 0.9f / (float)stats.FireRate,
+                    Damage = (float)BattleBalance.ShipDamage(stats.Attack, baseStats.Attack, _strength),
+                    FireInterval = (float)BattleBalance.ShipFireInterval(stats.FireRate),
                     Defense = (float)stats.Defense,
                     SkillTimers = new float[def.Skills.Length],
                     SkillCooldowns = new float[def.Skills.Length],
@@ -336,10 +317,9 @@ namespace CtrlZed.UI.IdleShell
         private void Spawn(bool boss)
         {
             float angle = Random.Range(0f, Mathf.PI * 2f);
-            float waveScale = Endless ? 1f + View.Wave * 0.08f : 1f + View.Wave * 0.05f;
             WavePlan wave = _wave ?? _plan.Waves[0];
             EnemyFamily family = boss ? wave.BossFamily : wave.PickFamily(Random.value);
-            float hp = (boss ? 12f * EnemyBaseHp : EnemyBaseHp * FamilyHp(family) * (Endless ? 1f : EarlyWaveHp(View.Wave))) * waveScale;
+            float hp = (float)BattleBalance.EnemyHp(family, View.Wave, boss, Endless);
             string cls = boss ? "boss" : StubCatalog.EnemyClassOf(family);
             // Bosses always charge in the stub, so a passive squad can still finish the stage.
             EnemyRole role = boss ? EnemyRole.Charger : RoleFor(family);
@@ -357,8 +337,7 @@ namespace CtrlZed.UI.IdleShell
                 Hp = hp,
                 MaxHp = hp,
                 Speed = (boss ? 0.05f : Random.Range(0.08f, 0.13f)) * (Endless ? 1f + View.Wave * 0.01f : 1f),
-                Attack = boss ? 0.05f : 0.02f,      // long runs: leaks cost less each
-                Atk = (boss ? BossBaseAtk : EnemyBaseAtk) * waveScale / _strength,
+                Atk = (float)BattleBalance.EnemyAttack(boss, View.Wave, Endless, _strength),
                 Role = role,
                 Coins = (long)Mathf.Round(_plan.CoinsForKill(family, boss) * _coinMult * (Endless ? 1f + View.Wave * 0.05f : 1f)),
             };
@@ -461,12 +440,12 @@ namespace CtrlZed.UI.IdleShell
                         if (e.ContactTimer <= 0f)
                         {
                             e.ContactTimer = 1f;
-                            { float hit = View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength); CoreFromBoss += hit; HitCore(hit, fx); }
+                            { float hit = (float)BattleBalance.CoreHit(View.OsMaxHp, true, _strength); CoreFromBoss += hit; HitCore(hit, fx); }
                         }
                         continue;
                     }
                     // Leak: hits the core and is gone (not a kill).
-                    { float hit = View.OsMaxHp * e.Attack / Mathf.Sqrt(_strength); CoreFromLeaks += hit; HitCore(hit, fx); }
+                    { float hit = (float)BattleBalance.CoreHit(View.OsMaxHp, false, _strength); CoreFromLeaks += hit; HitCore(hit, fx); }
                     RemoveEnemy(i);
                     continue;
                 }
@@ -582,7 +561,7 @@ namespace CtrlZed.UI.IdleShell
                 }
                 if (!gone && shot.View.X * shot.View.X + shot.View.Y * shot.View.Y <= ShotCoreRadius * ShotCoreRadius)
                 {
-                    CoreFromShots += shot.Damage * CoreShotFactor; HitCore(shot.Damage * CoreShotFactor, fx);
+                    { float hit = (float)BattleBalance.CoreShotDamage(shot.Damage); CoreFromShots += hit; HitCore(hit, fx); }
                     gone = true;
                 }
                 if (gone)
