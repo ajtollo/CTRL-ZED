@@ -102,7 +102,7 @@ public class ProfileService : MonoBehaviour
         }
     }
 
-    private static SaveDataV2 Read(int slot)
+    private SaveDataV2 Read(int slot)
     {
         string path = PathFor(slot);
         if (File.Exists(path))
@@ -123,7 +123,7 @@ public class ProfileService : MonoBehaviour
             Debug.Log($"[ProfileService] Migrating old save slot{slot}.json (coins only).");
             return SaveMigration.FromLegacyJson(File.ReadAllText(LegacyPathFor(slot)), DateTime.UtcNow);
         }
-        return SaveDataV2.CreateNew(DateTime.UtcNow);
+        return Profile.NewSave(Catalog, DateTime.UtcNow);
     }
 
     private void OnProfileChanged()

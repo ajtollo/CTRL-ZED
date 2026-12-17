@@ -59,6 +59,29 @@ namespace CtrlZed.Tests.EditMode.Meta
         }
     }
 
+    public class NewSaveTests
+    {
+        [Test]
+        public void NewSave_StartsWithOnboardingCoins()
+        {
+            var catalog = GameCatalog.CreateDefault();
+            var p = new Profile(catalog, Profile.NewSave(catalog, DateTime.UtcNow));
+            Assert.AreEqual(300, p.Coins);
+            Assert.IsTrue(p.QuoteUpgrade("enforcer", CtrlZed.Logic.Economy.Stat.Attack, 1).Affordable);
+        }
+
+        [Test]
+        public void IntrosSeen_RecordedOncePerId()
+        {
+            var p = new Profile(GameCatalog.CreateDefault(), new SaveDataV2());
+            Assert.IsFalse(p.HasSeenIntro("squad"));
+            Assert.IsTrue(p.MarkIntroSeen("squad"));
+            Assert.IsFalse(p.MarkIntroSeen("squad"));
+            Assert.IsTrue(p.HasSeenIntro("squad"));
+            Assert.IsFalse(p.HasSeenIntro("campaign"));
+        }
+    }
+
     public class OfflineTests
     {
         private static readonly DateTime Now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);

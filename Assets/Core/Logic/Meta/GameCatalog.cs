@@ -56,6 +56,8 @@ namespace CtrlZed.Logic.Meta
         public IReadOnlyList<SectorInfo> Campaign { get; }
         /// <summary>OS perks bought with Drives.</summary>
         public IReadOnlyList<PerkDef> Perks { get; private set; } = PerkCatalog.CreateDefault();
+        /// <summary>Coins a brand-new save starts with (enough for the onboarding's first upgrades).</summary>
+        public long StartingCoins { get; set; } = 300;
         /// <summary>Coins earned while the game is closed (up to 8 hours).</summary>
         public CtrlZed.Logic.Idle.OfflineEarningsConfig Offline { get; private set; } =
             new CtrlZed.Logic.Idle.OfflineEarningsConfig { CoinsPerMinutePerStage = 12, CoinsPerMinutePerEndlessWave = 4 };

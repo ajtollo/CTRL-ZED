@@ -32,6 +32,8 @@ namespace CtrlZed.Logic.Save
         public int bestEndlessWave;
         public bool completedFirstRun;
         public bool tutorialDone;
+        /// <summary>Ids of first-visit intros the player has seen (one per tab or screen; ids chosen by the UI).</summary>
+        public List<string> introsSeen = new List<string>();
 
         // Campaign selection and speed-run records
         public string selectedStageId;

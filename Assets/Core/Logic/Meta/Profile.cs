@@ -114,6 +114,26 @@ namespace CtrlZed.Logic.Meta
 
         public bool IsFirstTime => !Data.tutorialDone;
 
+        /// <summary>A brand-new save with the catalog's starting coins.</summary>
+        public static SaveDataV2 NewSave(GameCatalog catalog, DateTime utcNow)
+        {
+            var data = SaveDataV2.CreateNew(utcNow);
+            data.coins = catalog?.StartingCoins ?? 0;
+            return data;
+        }
+
+        public bool HasSeenIntro(string introId) =>
+            !string.IsNullOrEmpty(introId) && Data.introsSeen != null && Data.introsSeen.Contains(introId);
+
+        /// <summary>Records a first-visit intro as seen. Returns false if it already was.</summary>
+        public bool MarkIntroSeen(string introId)
+        {
+            if (string.IsNullOrEmpty(introId) || HasSeenIntro(introId)) return false;
+            (Data.introsSeen ??= new List<string>()).Add(introId);
+            RaiseChanged();
+            return true;
+        }
+
         public void CompleteTutorial()
         {
             if (Data.tutorialDone) return;
