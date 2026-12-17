@@ -1774,3 +1774,32 @@
     background-color: var(--red);
     color: var(--white);
 }
+
+/* ---------- enemy shots ---------- */
+
+.enemy-shot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background-color: var(--magenta);
+    border-width: 2px;
+    border-color: var(--white);
+}
+
+.enemy-shot--siege {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background-color: var(--amber);
+    border-color: var(--ink);
+}
+
+.float-text--hurt {
+    color: var(--red);
+    font-size: 15px;
+}
+
+.ship-token--hit {
+    border-color: var(--red);
+}

@@ -23,6 +23,8 @@ namespace CtrlZed.UI.IdleShell
         private readonly Dictionary<ShipClass, Vector2> _shipPos = new Dictionary<ShipClass, Vector2>();
         private readonly Dictionary<int, VisualElement> _enemies = new Dictionary<int, VisualElement>();
         private readonly HashSet<int> _seen = new HashSet<int>();
+        private readonly Dictionary<int, VisualElement> _shots = new Dictionary<int, VisualElement>();
+        private readonly List<int> _goneShots = new List<int>();
         private float _time;
         private float _dmgTextCooldown;
 
@@ -184,7 +186,38 @@ namespace CtrlZed.UI.IdleShell
                 _enemies.Remove(id);
             }
 
+            UpdateShots(run);
             foreach (RunFx f in fx) PlayFx(f, run);
+        }
+
+        /// <summary>Enemy projectiles: add new, move existing, drop the ones that hit or expired.</summary>
+        private void UpdateShots(RunView run)
+        {
+            _seen.Clear();
+            foreach (RunShotView shot in run.Shots)
+            {
+                _seen.Add(shot.Id);
+                if (!_shots.TryGetValue(shot.Id, out VisualElement el))
+                {
+                    el = Ui.El("enemy-shot");
+                    if (shot.Siege) el.AddToClassList("enemy-shot--siege");
+                    el.pickingMode = PickingMode.Ignore;
+                    _fxLayer.Add(el);
+                    _shots[shot.Id] = el;
+                }
+                float size = shot.Siege ? 14f : 10f;
+                Vector2 p = RunToPx(shot.X, shot.Y);
+                el.style.left = p.x - size * 0.5f;
+                el.style.top = p.y - size * 0.5f;
+            }
+            _goneShots.Clear();
+            foreach (KeyValuePair<int, VisualElement> pair in _shots)
+                if (!_seen.Contains(pair.Key)) _goneShots.Add(pair.Key);
+            foreach (int id in _goneShots)
+            {
+                _shots[id].RemoveFromHierarchy();
+                _shots.Remove(id);
+            }
         }
 
         /// <summary>Idle coin pickups while in the hub.</summary>
@@ -196,6 +229,8 @@ namespace CtrlZed.UI.IdleShell
 
         public void ClearEnemies()
         {
+            foreach (VisualElement shot in _shots.Values) shot.RemoveFromHierarchy();
+            _shots.Clear();
             if (_enemies.Count == 0) return;
             foreach (VisualElement e in _enemies.Values)
             {
@@ -230,6 +265,16 @@ namespace CtrlZed.UI.IdleShell
                     if (_shipPos.TryGetValue(f.Ship, out Vector2 at))
                         FloatText(f.Text, at + new Vector2(-30f, -70f), "float-text", "float-text--skill");
                     if (_ships.TryGetValue(f.Ship, out VisualElement token)) UiTween.Punch(token, 0.18f, 0.35f);
+                    break;
+                case RunFx.Kind.ShipHit:
+                    if (_shipPos.TryGetValue(f.Ship, out Vector2 hitAt))
+                        FloatText($"-{Fmt.Number(f.Amount)}", hitAt + new Vector2(18f, -46f), "float-text", "float-text--hurt");
+                    if (_ships.TryGetValue(f.Ship, out VisualElement hit))
+                    {
+                        UiTween.Shake(hit, 4f, 0.2f);
+                        hit.AddToClassList("ship-token--hit");
+                        hit.schedule.Execute(() => hit.RemoveFromClassList("ship-token--hit")).StartingIn(160);
+                    }
                     break;
                 case RunFx.Kind.ShipDown:
                     if (_ships.TryGetValue(f.Ship, out VisualElement down)) UiTween.Shake(down, 10f, 0.4f);

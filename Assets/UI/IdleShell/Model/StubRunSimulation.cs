@@ -43,6 +43,46 @@ namespace CtrlZed.UI.IdleShell
             public Ship Target;             // null = heading for the core
             public float RetargetTimer;
             public float ContactTimer;
+            public EnemyRole Role;
+            public float AttackRange;       // ranged roles only (arena units)
+            public float FireInterval;
+            public float FireTimer;
+            public float ShotSpeed;
+            public bool Holding;            // ranged: stopped at range (hysteresis)
+        }
+
+        private sealed class Shot
+        {
+            public RunShotView View;
+            public float VX, VY;
+            public float Life;
+            public float Damage;
+        }
+
+        // Mirror of CtrlZed.Logic.Combat.EnemyTactics (Phase 1, not on this branch yet).
+        // Switch to the real class once it lands; the rules below are copied from it.
+        internal enum EnemyRole { Charger = 0, Shooter = 1, Siege = 2 }
+
+        private static class Tactics
+        {
+            public const float HoldFraction = 0.85f;
+            public const float AggroMargin = 1f / WorldPerArena;
+            public static bool IsRanged(EnemyRole r) => r != EnemyRole.Charger;
+            public static bool TargetsShips(EnemyRole r) => r != EnemyRole.Siege;
+
+            public static float AggroRange(EnemyRole r, float baseAggro, float attackRange) =>
+                r == EnemyRole.Siege ? 0f : r == EnemyRole.Shooter ? Mathf.Max(baseAggro, attackRange + AggroMargin) : baseAggro;
+
+            /// <summary>True = advance. Chargers go to contact (all the way into the core, so they leak);
+            /// ranged enemies stop at HoldFraction of range and hold until the target leaves range.</summary>
+            public static bool Advance(EnemyRole r, float distance, float attackRange, float contactStop, bool targetIsCore, bool holding)
+            {
+                if (!IsRanged(r)) return distance > (targetIsCore ? 0f : contactStop);
+                return distance > (holding ? attackRange : attackRange * HoldFraction);
+            }
+
+            public static bool CanFire(EnemyRole r, float distance, float attackRange) =>
+                IsRanged(r) && attackRange > 0f && distance <= attackRange;
         }
 
         private const float SpawnRadius = 1.2f;
@@ -58,6 +98,25 @@ namespace CtrlZed.UI.IdleShell
         private const float RetargetInterval = 0.5f;
         private const float ContactDistance = 0.14f;
 
+        // Ranged enemies (real battle values in world units, / WorldPerArena for arena space).
+        private const float WorldPerArena = 7f;
+        private const float ShotLifetime = 4f;
+        private const float ShotShipRadius = 0.6f / WorldPerArena;
+        private const float ShotCoreRadius = 1.3f / WorldPerArena;
+        // A share of non-boss spawns use the sector's second enemy type, so waves mix roles.
+        private const float MixedSpawnChance = 0.25f;
+
+        private static EnemyRole RoleFor(string enemyClass) =>
+            enemyClass == "spyware" ? EnemyRole.Shooter : enemyClass == "ransomware" ? EnemyRole.Siege : EnemyRole.Charger;
+
+        private static string SecondaryClass(string main) => main switch
+        {
+            "spyware" => "malware",
+            "malware" => "spyware",
+            "ransomware" => "botnet",
+            _ => "ransomware",
+        };
+
         public readonly RunView View = new RunView();
         public readonly StageInfo Stage;
         public readonly bool Endless;
@@ -67,6 +126,7 @@ namespace CtrlZed.UI.IdleShell
         private readonly StubShellModel _model;
         private readonly List<Ship> _ships = new List<Ship>();
         private readonly List<Enemy> _enemies = new List<Enemy>();
+        private readonly List<Shot> _shots = new List<Shot>();
         private readonly float _strength;       // power / recommended, clamped
         private readonly string _enemyClass;
         private readonly long _coinsPerKill;
@@ -85,6 +145,7 @@ namespace CtrlZed.UI.IdleShell
         private float _time;
         // Static so ids stay unique across runs and patrol restarts (the arena keys enemies by id).
         private static int _nextEnemyId;
+        private static int _nextShotId;
         private readonly EndlessScalingConfig _endlessConfig = new EndlessScalingConfig();
 
         public StubRunSimulation(StubShellModel model, StageInfo stage, StubCatalog.SectorDef sector, string label, int globalIndex, bool endless, bool patrol = false)
@@ -188,6 +249,7 @@ namespace CtrlZed.UI.IdleShell
             SpawnEnemies(dt);
             MoveShips(dt);
             MoveEnemies(dt, fx);
+            MoveShots(dt, fx);
             ShipsFire(dt, fx);
             CastSkills(dt, fx);
 
@@ -273,12 +335,14 @@ namespace CtrlZed.UI.IdleShell
             float angle = Random.Range(0f, Mathf.PI * 2f);
             float waveScale = Endless ? 1f + View.Wave * 0.08f : 1f + View.Wave * 0.05f;
             float hp = (boss ? 1200f : 100f) * waveScale;
+            string cls = boss ? "boss" : (Random.value < MixedSpawnChance ? SecondaryClass(_enemyClass) : _enemyClass);
+            EnemyRole role = boss ? EnemyRole.Charger : RoleFor(cls);
             var enemy = new Enemy
             {
                 View = new RunEnemyView
                 {
                     Id = _nextEnemyId++,
-                    EnemyClass = boss ? "boss" : _enemyClass,
+                    EnemyClass = cls,
                     IsBoss = boss,
                     X = Mathf.Cos(angle) * SpawnRadius,
                     Y = Mathf.Sin(angle) * SpawnRadius,
@@ -289,9 +353,20 @@ namespace CtrlZed.UI.IdleShell
                 Speed = (boss ? 0.05f : Random.Range(0.08f, 0.13f)) * (Endless ? 1f + View.Wave * 0.01f : 1f),
                 Attack = boss ? 0.08f : 0.06f,
                 Atk = (boss ? BossBaseAtk : EnemyBaseAtk) * waveScale / _strength,
+                Role = role,
             };
+            if (role == EnemyRole.Shooter) SetRanged(enemy, range: 6f, interval: 1.8f, shotSpeed: 8f);
+            else if (role == EnemyRole.Siege) SetRanged(enemy, range: 7.5f, interval: 2.5f, shotSpeed: 6f);
             _enemies.Add(enemy);
             View.Enemies.Add(enemy.View);
+        }
+
+        private static void SetRanged(Enemy e, float range, float interval, float shotSpeed)
+        {
+            e.AttackRange = range / WorldPerArena;
+            e.FireInterval = interval;
+            e.ShotSpeed = shotSpeed / WorldPerArena;
+            e.FireTimer = Random.Range(0.3f, interval);   // stagger first shots
         }
 
         private void MoveShips(float dt)
@@ -341,7 +416,8 @@ namespace CtrlZed.UI.IdleShell
                 }
                 Vector2 pos = new Vector2(e.View.X, e.View.Y);
                 float dist = pos.magnitude;
-                if (dist <= CoreRadius + (e.View.IsBoss ? 0.12f : 0f))
+                // Only chargers reach the core; shooters and siege hold at range and never leak.
+                if (e.Role == EnemyRole.Charger && dist <= CoreRadius + (e.View.IsBoss ? 0.12f : 0f))
                 {
                     if (e.View.IsBoss)
                     {
@@ -358,26 +434,45 @@ namespace CtrlZed.UI.IdleShell
                     RemoveEnemy(i);
                     continue;
                 }
-                // Every ~0.5s pick the nearest alive, visible ship in aggro range; otherwise go for the core.
+                // Every ~0.5s pick the nearest alive, visible ship in aggro range; otherwise the core.
                 e.RetargetTimer -= dt;
                 if (e.RetargetTimer <= 0f || (e.Target != null && !CanTarget(e.Target)))
                 {
                     e.RetargetTimer = RetargetInterval;
-                    e.Target = NearestTargetableShip(pos, AggroRange);
+                    e.Target = Tactics.TargetsShips(e.Role)
+                        ? NearestTargetableShip(pos, Tactics.AggroRange(e.Role, AggroRange, e.AttackRange))
+                        : null;
                 }
 
-                Vector2 next;
-                if (e.Target != null)
+                bool targetIsCore = e.Target == null;
+                Vector2 targetPos = targetIsCore ? Vector2.zero : new Vector2(e.Target.X, e.Target.Y);
+                Vector2 to = targetPos - pos;
+                float d = to.magnitude;
+                float contactStop = ContactDistance * 0.85f;
+                Vector2 next = pos;
+                if (Tactics.Advance(e.Role, d, e.AttackRange, contactStop, targetIsCore, e.Holding))
                 {
-                    // Chase the ship and stop at contact distance instead of walking through it.
-                    Vector2 to = new Vector2(e.Target.X, e.Target.Y) - pos;
-                    float d = to.magnitude;
-                    float stopAt = ContactDistance * 0.85f;
-                    next = d > stopAt ? pos + to / d * Mathf.Min(e.Speed * dt, d - stopAt) : pos;
+                    e.Holding = false;
+                    float stopAt = Tactics.IsRanged(e.Role) ? e.AttackRange * Tactics.HoldFraction : (targetIsCore ? 0f : contactStop);
+                    float travel = Mathf.Min(e.Speed * dt, Mathf.Max(0f, d - stopAt));
+                    if (d > 0.0001f) next = pos + to / d * travel;
+                    // Reached the hold point this step: hold from here (hysteresis starts now).
+                    if (Tactics.IsRanged(e.Role) && d - travel <= stopAt + 0.0001f) e.Holding = true;
                 }
-                else next = pos - pos / dist * e.Speed * dt;
+                else if (Tactics.IsRanged(e.Role)) e.Holding = true;
                 e.View.X = next.x;
                 e.View.Y = next.y;
+
+                // Ranged: fire whenever the target is in range (straight shots, not homing).
+                if (Tactics.CanFire(e.Role, d, e.AttackRange))
+                {
+                    e.FireTimer -= dt;
+                    if (e.FireTimer <= 0f)
+                    {
+                        e.FireTimer = e.FireInterval;
+                        FireShot(e, next, targetPos);
+                    }
+                }
 
                 // Contact: any alive, visible ship touching the enemy takes one flat hit,
                 // then is immune for HitImmunitySeconds however many enemies touch it.
@@ -386,15 +481,77 @@ namespace CtrlZed.UI.IdleShell
                     if (!CanTarget(s) || s.ImmunityTimer > 0f) continue;
                     float dx = s.X - e.View.X, dy = s.Y - e.View.Y;
                     if (dx * dx + dy * dy > ContactDistance * ContactDistance) continue;
-                    s.Hp -= Mathf.Max(1f, e.Atk - s.Defense);
-                    s.ImmunityTimer = HitImmunitySeconds;
-                    if (s.Hp <= 0f)
+                    DamageShip(s, e.Atk, fx);
+                }
+            }
+        }
+
+        /// <summary>One hit on a ship: max(1, atk - Defense), then HitImmunitySeconds of immunity.</summary>
+        private void DamageShip(Ship s, float atk, List<RunFx> fx)
+        {
+            float dmg = Mathf.Max(1f, atk - s.Defense);
+            s.Hp -= dmg;
+            s.ImmunityTimer = HitImmunitySeconds;
+            fx.Add(new RunFx { Type = RunFx.Kind.ShipHit, Ship = s.View.Class, X = s.X, Y = s.Y, Amount = Mathf.RoundToInt(dmg) });
+            if (s.Hp <= 0f)
+            {
+                s.Hp = 0f;
+                s.View.Down = true;
+                fx.Add(new RunFx { Type = RunFx.Kind.ShipDown, Ship = s.View.Class, X = s.X, Y = s.Y });
+            }
+            s.View.Hp01 = s.Hp / s.MaxHp;
+        }
+
+        private void FireShot(Enemy e, Vector2 from, Vector2 at)
+        {
+            Vector2 dir = at - from;
+            float len = dir.magnitude;
+            if (len < 0.0001f) return;
+            dir /= len;
+            var shot = new Shot
+            {
+                View = new RunShotView { Id = _nextShotId++, X = from.x, Y = from.y, Siege = e.Role == EnemyRole.Siege },
+                VX = dir.x * e.ShotSpeed,
+                VY = dir.y * e.ShotSpeed,
+                Life = ShotLifetime,
+                Damage = e.Atk,
+            };
+            _shots.Add(shot);
+            View.Shots.Add(shot.View);
+        }
+
+        /// <summary>Shots fly straight and hit the first alive, visible ship they touch, else the core.</summary>
+        private void MoveShots(float dt, List<RunFx> fx)
+        {
+            for (int i = _shots.Count - 1; i >= 0; i--)
+            {
+                Shot shot = _shots[i];
+                shot.Life -= dt;
+                shot.View.X += shot.VX * dt;
+                shot.View.Y += shot.VY * dt;
+                bool gone = shot.Life <= 0f;
+
+                if (!gone)
+                {
+                    foreach (Ship s in _ships)
                     {
-                        s.Hp = 0f;
-                        s.View.Down = true;
-                        fx.Add(new RunFx { Type = RunFx.Kind.ShipDown, Ship = s.View.Class, X = s.X, Y = s.Y });
+                        if (!CanTarget(s)) continue;
+                        float dx = s.X - shot.View.X, dy = s.Y - shot.View.Y;
+                        if (dx * dx + dy * dy > ShotShipRadius * ShotShipRadius) continue;
+                        if (s.ImmunityTimer <= 0f) DamageShip(s, shot.Damage, fx);
+                        gone = true;   // blocked by the first ship it touches
+                        break;
                     }
-                    s.View.Hp01 = s.Hp / s.MaxHp;
+                }
+                if (!gone && shot.View.X * shot.View.X + shot.View.Y * shot.View.Y <= ShotCoreRadius * ShotCoreRadius)
+                {
+                    HitCore(shot.Damage, fx);
+                    gone = true;
+                }
+                if (gone)
+                {
+                    View.Shots.Remove(shot.View);
+                    _shots.RemoveAt(i);
                 }
             }
         }

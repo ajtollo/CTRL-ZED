@@ -140,6 +140,15 @@ namespace CtrlZed.UI.IdleShell
         public float Hp01;
     }
 
+    /// <summary>An enemy projectile in flight (shooters and siege enemies).</summary>
+    public sealed class RunShotView
+    {
+        public int Id;
+        public float X;     // arena space
+        public float Y;
+        public bool Siege;
+    }
+
     /// <summary>One frame of a run, for the arena, strip and run panel.</summary>
     public sealed class RunView
     {
@@ -161,12 +170,13 @@ namespace CtrlZed.UI.IdleShell
         public int PatrolResets;    // hub patrol only: how many times the patrol was overrun and restarted
         public List<RunShipView> Ships = new List<RunShipView>();
         public List<RunEnemyView> Enemies = new List<RunEnemyView>();
+        public List<RunShotView> Shots = new List<RunShotView>();
     }
 
     /// <summary>Things that happened during the last run tick, for one-shot effects.</summary>
     public struct RunFx
     {
-        public enum Kind { EnemyKilled, CoreHit, ShipShot, SkillCast, ShipDown, PatrolReset }
+        public enum Kind { EnemyKilled, CoreHit, ShipShot, SkillCast, ShipDown, PatrolReset, ShipHit }
 
         public Kind Type;
         public float X;
