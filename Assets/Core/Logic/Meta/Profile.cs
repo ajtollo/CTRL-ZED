@@ -93,7 +93,14 @@ namespace CtrlZed.Logic.Meta
                 Data.selectedStageId = (Campaign.GetNextStage() ?? Campaign.Stages[Campaign.Stages.Count - 1]).Id;
         }
 
+        /// <summary>Fires on every change, including plain coin/Drive gains (e.g. patrol kills). Saving can wait a few seconds.</summary>
         public event Action Changed;
+
+        /// <summary>
+        /// Fires (after <see cref="Changed"/>) for changes that should be saved straight away: purchases,
+        /// unlocks, run payouts, settings. Plain currency gains don't raise it.
+        /// </summary>
+        public event Action ImportantChanged;
 
         public GameCatalog Catalog { get; }
         public SaveDataV2 Data { get; }
@@ -430,6 +437,7 @@ namespace CtrlZed.Logic.Meta
         {
             Data.coins = Wallet.Coins;
             Data.drives = Wallet.Drives;
+            Changed?.Invoke(); // routine: a purchase that spent this also raises ImportantChanged
         }
 
         // ---------------- OS perks ----------------
@@ -529,7 +537,11 @@ namespace CtrlZed.Logic.Meta
             return coins;
         }
 
-        private void RaiseChanged() => Changed?.Invoke();
+        private void RaiseChanged()
+        {
+            Changed?.Invoke();
+            ImportantChanged?.Invoke();
+        }
     }
 
     internal static class ClassLevelsEntryExtensions

@@ -82,6 +82,29 @@ namespace CtrlZed.Tests.EditMode.Meta
         }
     }
 
+    public class ChangeEventTests
+    {
+        [Test]
+        public void CoinGain_IsRoutine_PurchaseIsImportant()
+        {
+            var p = new Profile(GameCatalog.CreateDefault(), new SaveDataV2 { coins = 1000 });
+            int changed = 0, important = 0;
+            p.Changed += () => changed++;
+            p.ImportantChanged += () => important++;
+
+            p.Wallet.AddCoins(5);
+            Assert.AreEqual(1, changed);
+            Assert.AreEqual(0, important);
+            Assert.AreEqual(1005, p.Data.coins);
+
+            Assert.IsTrue(p.TryUpgrade("enforcer", CtrlZed.Logic.Economy.Stat.Attack, 1));
+            Assert.AreEqual(1, important);
+
+            p.ApplyRun("1-1", true, 10, 100);
+            Assert.AreEqual(2, important);
+        }
+    }
+
     public class PatrolStageTests
     {
         [Test]
