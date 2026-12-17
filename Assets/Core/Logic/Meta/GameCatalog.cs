@@ -63,6 +63,12 @@ namespace CtrlZed.Logic.Meta
             new CtrlZed.Logic.Idle.OfflineEarningsConfig { CoinsPerMinutePerStage = 12, CoinsPerMinutePerEndlessWave = 4 };
 
         public GameCatalog WithPerks(IEnumerable<PerkDef> perks) { Perks = new List<PerkDef>(perks); return this; }
+        /// <summary>
+        /// Offline earnings = this share of the patrol stage's coins per minute at par (plus the
+        /// Endless part of <see cref="Offline"/>). Below 1 so playing beats being away.
+        /// </summary>
+        public double OfflineShareOfPatrol { get; set; } = 0.25;
+
         public GameCatalog WithOffline(CtrlZed.Logic.Idle.OfflineEarningsConfig offline) { Offline = offline; return this; }
 
         public PerkDef GetPerk(string perkId)

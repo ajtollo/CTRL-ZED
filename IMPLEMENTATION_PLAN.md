@@ -1,178 +1,158 @@
 # CTRL-ZED — Logic Implementation Plan
 
-Scope: **game logic only.** UI is out of scope for now; each phase lists the events and data the UI will later read, so screens can be wired afterwards.
-Design source: `GAME_DESIGN.md` (v1).
+Scope: **game logic.** Screens are built separately (the idle shell, `Assets/UI/IdleShell`, on branch `feature/idle-ui-shell`); each phase lists the data and calls the shell reads.
+Design source: `GAME_DESIGN.md` (v1), plus the decisions logged below.
+
+Last updated: 2026-12-17.
 
 ---
 
-## Defaults for the open design questions
+## Status at a glance
 
-These let work start now. Each one is a single config value or one class, so it can be changed later.
-
-| Question (GAME_DESIGN §10) | Default used in this plan |
+| Phase | Status |
 |---|---|
-| Squad positioning | An **OS Core** object sits at the centre of the arena. The squad **guards** it and engages enemies that come within a guard radius. |
-| Ship defeat | A destroyed ship stays down for the rest of the run. |
-| Stages per sector | 5 (4 stages + 1 boss stage). Data-driven, so it can change freely. |
-| Offline cap | 8 hours. |
-| Drive sources | First-time stage clears, bosses, and each new best Endless milestone (every 10 waves). |
-| Power formula | Weighted sum of squad stats and OS HP; weights live in a config asset. |
+| 0 Stabilise | **Done** |
+| 1 Auto-battle | **Done, then superseded.** Built as a Unity battle scene; battles now run inside the idle shell and the old battle is cut off (see decision D1). |
+| 2 Economy, upgrades, saves | **Done.** Removing the old economy moves to Phase 6. |
+| 3 Campaign | **Done** (10 stages, 5 waves each). |
+| 4 OS upgrades, perks, offline earnings | **Done.** Removing the old OS EXP purchase/repair moves to Phase 6. |
+| 5 Endless | Not started |
+| 6 Cleanup | Not started |
 
 ---
 
-## Target architecture (new or reshaped logic)
+## Decisions log
+
+Changes to the original plan, in order. Each replaces what the plan said before.
+
+| # | Decision | Effect |
+|---|---|---|
+| D1 | **Battles run inside the idle shell.** The old Gameplay scene, the BattleTest sandbox and `RunControl` were removed; nothing reaches the Unity battle any more. | The Phase 1 Unity battle scripts are unused and are deleted in Phase 6. The shell's battle (`StubRunSimulation`) reads the shared rules (`StagePlanner`, `ShipTactics`, `EnemyTactics`, perks). |
+| D2 | **One campaign of 10 stages**, 1-1 … 1-10, bosses at 1-5 and 1-10, Endless after 1-10 (replaces 4 sectors × 5). | `CampaignCatalog`; two internal halves only so each boss closes a sector. |
+| D3 | **Short stages:** 5 kill-quota waves, about 2.5 min at recommended Power (about 3 min on boss stages); wave 1 is a gentle warm-up. | Replaces the earlier 10-wave, ~10-minute runs. |
+| D4 | **Cleared stages are patrol-only.** Deploy only targets the next uncleared stage; picking a cleared stage sets the hub patrol there. | A stage's best time is its first-clear time (speed-run replays dropped). |
+| D5 | **Patrol pays per kill**, the same coins a deploy on that stage pays. | Offline earnings still use a flat rate (see open items). |
+| D6 | **Run coins are paid live** into the wallet as kills happen; retreat or defeat keeps them. | `ApplyRun(..., coinsAlreadyPaid: true)` reports them without paying twice. |
+| D7 | **Squad orders per ship:** stance and target priority, changeable any time. | `ShipTactics`; saved in the profile. |
+
+---
+
+## Architecture as built
 
 ```
-Run (Gameplay scene)
- ├─ RunController        ← replaces GameplayManager's state logic: Start → Playing → End(Victory | Defeat | Retreat)
- ├─ OSCore               ← new: IDamageable, HP + regen, publishes OSDamaged / OSDestroyed
- ├─ BreachTimer          ← AttackTimer, now damages OSCore instead of the player profile
- ├─ SquadController      ← replaces FollowerManager + FollowerService + PlayerGameplayManager
- │    └─ ShipController ×4   ← replaces PlayerGameplayService + PlayerMovement/Dash/Combat input
- │         ├─ ShipAI         ← guard / engage movement (from Follower.cs)
- │         ├─ WeaponHolder   (kept)
- │         └─ SkillHolder    (kept) + SkillAutoCaster
- ├─ WaveManager / WaveService / EnemySpawner  (kept, extended)
- ├─ EnemyService / EnemyFollow                 (kept, new targeting)
- └─ RunRewardCollector   ← new: coins/drives earned during the run
+Shared logic (CtrlZed.Logic, pure C#, unit tested)
+ ├─ Economy   GrowthCurve, UpgradeTable, Wallet, PowerCalculator, Stat
+ ├─ Campaign  CampaignCatalog, CampaignRules, StagePlanner / StagePlan / WavePlan
+ ├─ Combat    ShipTactics, EnemyTactics, ClickBoost, BreachTimer, Formation, SkillStatus
+ ├─ Idle      OfflineEarningsCalculator, EndlessScaling
+ ├─ Meta      GameCatalog (classes, OS curves, perks, offline config, starting coins),
+ │            PerkCatalog / PerkEffects, Profile (everything the player owns and does)
+ └─ Save      SaveDataV2, SaveDataV2Extensions, SaveMigration
 
-Persistent (Hub)
- ├─ SaveService (SaveData v2)
- ├─ CurrencyService      ← replaces EconomyService, DrivesService, ResourceService
- ├─ ClassRegistry        ← class id → CharacterConfig
- ├─ UpgradeService       ← per-class stat levels, cost curves
- ├─ PowerCalculator      ← pure C#
- ├─ CampaignService      ← sectors, stages, unlocks, clears (replaces LevelManager)
- ├─ OSService            ← OS HP/regen levels, perks
- ├─ OfflineEarningsService
- └─ EndlessService
+Unity side
+ ├─ ProfileService   save slots 1–3 (+ dev slot 0), auto-save, backup file
+ ├─ GameInitiator    boot and service setup
+ └─ Idle shell (UI branch)
+      ├─ GameShellModel   adapter: Profile for all meta, shell battle and patrol, ApplyRun payout
+      └─ StubRunSimulation the battle and the hub patrol
+
+Old, unreachable, deleted in Phase 6
+ └─ Gameplay battle scripts (GameplayManager, waves, enemies, followers/ShipAI, weapons,
+    skills, OSCore, RunRewardCollector, RunPerks), old menus, old economy
 ```
 
-Rule for new code: **pure C# for formulas and rules** (cost curves, power, offline earnings, unlocks) so they can be unit-tested without Unity; MonoBehaviours only for things that live in the scene.
+Rule for new code: **pure C# for formulas and rules** so they can be unit-tested without Unity; MonoBehaviours only for things that live in a scene.
 
 ---
 
-## Phase 0 — Stabilise (before any redesign work)
+## Phase 0 — Stabilise · Done
 
-| # | Task | Where |
-|---|---|---|
-| 0.1 | Confirm Unity 6.7 leaves Safe Mode and plays; commit the upgrade + compile fixes as their own commit | whole project |
-| 0.2 | Create `Assets/Tests/EditMode` with an assembly definition so pure logic can be tested from Phase 1 on | new |
-
-**Done when:** project opens cleanly in 6.7 and an empty EditMode test runs.
-
----
-
-## Phase 1 — Auto-battle core (highest risk, do first)
-
-| # | Task | Details |
-|---|---|---|
-| 1.1 | **OSCore** | New MonoBehaviour at arena centre. HP and regen set at run start. `TakeDamage`, regen tick, publishes `OSDamagedEvent` and `OSDestroyedEvent` on `SceneEventBus`. |
-| 1.2 | **BreachTimer** | Reuse `AttackTimer`, but deal damage to `OSCore`. Fix: reset the countdown when a wave's time limit is applied (currently the first countdown uses the 5s default). |
-| 1.3 | **ShipController** | Replaces `PlayerGameplayService`. Holds `CharacterBattleState`, `WeaponHolder`, `SkillHolder`. No input. On death: disable, publish `ShipDestroyedEvent`. |
-| 1.4 | **ShipAI** | Built from `Follower.cs`. States: **Guard** (hold an offset position around the core), **Engage** (move toward the nearest enemy inside guard radius, keep firing range). Auto-aim and fire at the nearest enemy in range. |
-| 1.5 | **SquadController** | Replaces `FollowerManager`, `FollowerService`, `PlayerGameplayManager`. Spawns 4 ships from the squad loadout, assigns guard offsets, tracks alive ships, exposes `GetNearestShip(pos)`. Removes keys 1–9 switching and Cinemachine follow. Camera frames the arena. |
-| 1.6 | **Skill auto-cast** | Add `ISkillAutoCast.ShouldCast(AutoCastContext)` next to `ISkill`. `SkillAutoCaster` checks both skills every 0.25s and casts when off cooldown and the rule is true. Rules below. |
-| 1.7 | **Enemy targeting** | `EnemyFollow`: target = nearest alive ship within `detectionRange`, otherwise `OSCore`. Remove the dependency on `FollowerManager.GetCurrentTarget` and `OnSwitch`. Stealth: ships in stealth are skipped. |
-| 1.8 | **Enemy reaches core** | Contact with `OSCore` deals the enemy's ATK to the core, then the enemy despawns (counts as a leak, not a kill). |
-| 1.9 | **Damage fix** | `EnemyService.TakeDamage` applies enemy DEF (`max(dmg - DEF, 1)`), matching how ships take damage. |
-| 1.10 | **RunController** | States: Start → Playing → End. End reasons: `Victory` (last wave cleared), `Defeat` (`OSDestroyedEvent`), `Retreat` (called by the UI later). Remove Revive state, team switching, `deadTeams`, tutorial team generation. Publishes `RunEndedEvent { reason, stageId }`. |
-| 1.11 | **Run speed** | `RunSpeed.Set(1 | 2 | 3)` via `Time.timeScale`; reset to 1 on run end and on leaving the scene. |
-| 1.12 | **Temporary run loadout** | Until Phase 2: squad = one ship of each class at base stats, stage = first level. Lets the scene be played immediately. |
-| 1.13 | **Click boost** | Idle-clicker mechanic: ships fire at their normal rate on their own; each click fills a meter that multiplies squad fire rate (up to 2.5x), draining after 0.3s without clicks. Logic in `CtrlZed.Logic.Combat.ClickBoost` (tested); `ClickBoostController` feeds clicks, `Weapon` reads `FireRateBoost.Multiplier`. UI reads `ClickBoostController.Meter`. |
-| 1.14 | **Enemy roles** | `EnemyConfig.role`: **Charger** (Botnet, Malware) hits on contact; **Shooter** (Spyware) stops at `attackRange` and shoots ships, or the core if no ship is near; **Siege** (Ransomware) ignores ships and shoots the core from range. Shots hit the first ship or core they touch and use the ships' DEF and 2s immunity. Rules in `CtrlZed.Logic.Combat.EnemyTactics` (tested); `EnemyShot` is the projectile. |
-
-### Auto-cast rules (initial)
-
-| Skill | Cast when |
+| # | Task |
 |---|---|
-| LightHeal | An ally is below 60% HP |
-| Block | 2+ enemies within 2.5 units of the caster |
-| Disable | An enemy within skill range (target the toughest) |
-| Stun | 3+ enemies within stun radius |
-| Detection | Any enemy is in stealth / hidden, or on cooldown otherwise |
-| BirdsEye | Fewer than 2 enemies in view but wave not complete |
-| Stealth | Caster below 40% HP |
-| Bypass | Caster has 3+ enemies within 2 units (escape dash) |
-| Firewall, Frenzy | Unassigned for now; Firewall: 4+ enemies in a line ahead, Frenzy: an enemy within range |
-
-**Done when:** pressing Play on the Gameplay scene runs a whole stage to Victory or Defeat with no input, at 1x/2x/3x, and the console shows the `RunEndedEvent`.
-
-**Events for later UI:** `OSDamagedEvent`, `ShipDestroyedEvent`, `WaveStartedEvent`, `WaveProgressUpdatedEvent`, `RunEndedEvent`.
+| 0.1 | Unity 6.7 opens cleanly and plays; upgrade and compile fixes committed on their own. |
+| 0.2 | `Assets/Tests/EditMode` assembly for pure-logic tests. |
 
 ---
 
-## Phase 2 — Economy, upgrades and save v2
+## Phase 1 — Auto-battle core · Done, then superseded (D1)
 
-| # | Task | Details |
-|---|---|---|
-| 2.1 | **SaveData v2** | Fields: `version`, `coins`, `drives`, `unlockedClassIds`, `classLevels` (classId → ATK/HP/DEF/FireRate levels), `osHpLevel`, `osRegenLevel`, `unlockedPerkIds`, `clearedStageIds`, `bestEndlessWave`, `lastSaveUtc`. **IDs only, no ScriptableObject references** (the current `CharacterData.baseData` reference is not safe to store with `JsonUtility`). |
-| 2.2 | **Save migration** | Old saves (no `version`): start a fresh v2 profile, carry over coins only. |
-| 2.3 | **SaveService** | Saves on: run end (after rewards are applied), every purchase, quitting. Works in all builds (today's auto-save only runs in development mode). |
-| 2.4 | **ClassRegistry** | Loads `CharacterConfig`s from `Resources/Characters`, adds a stable `classId` to each config. |
-| 2.5 | **CurrencyService** | `Coins`, `Drives`; `TrySpendCoins`, `TrySpendDrives`, `Add…`; publishes `CurrencyChangedEvent`. Never goes negative. |
-| 2.6 | **UpgradeService** | Per class, per stat: `level`, `GetValue(classId, stat)`, `GetCost(classId, stat)`, `TryUpgrade`. Curves in an `UpgradeConfig` asset: `value = base + perLevel × level`, `cost = baseCost × growth^level`. |
-| 2.7 | **Class unlocks** | Start with Defender + Enforcer; unlock Analyst and Hacker with Drives (prices in config). Squad loadout = all unlocked classes (max 4). |
-| 2.8 | **PowerCalculator** | Pure C#: `Σ ships (ATK × fireRate × wA + HP × wH + DEF × wD) + OS HP × wO`. Weights in `PowerConfig`. |
-| 2.9 | **Ship stats from upgrades** | `CharacterService` reads stats from `UpgradeService` instead of character level × multiplier. |
-| 2.10 | **RunRewardCollector** | Adds `coinValue` to `EnemyConfig`; collects coins per kill during the run. On `RunEndedEvent`: apply coins (all end reasons), drives for first clear / boss, then save. Fixes rewards being lost and the Intel-as-Tech bug (that code goes away). |
-| 2.11 | **Remove** | `ResourceService`, `DrivesService` charging, `ExpService` (OS EXP), `coinsPerExp`, `healthPerCoin`, multi-team `TeamManager`, character shop duplicates (`CharacterFactory.CreateFromShop`), deployment costs. |
+Built and playable as a Unity battle scene: OS core with HP and regen, breach timer, auto-moving and auto-firing ships, skill auto-cast, enemy targeting of ships and core, leaks, enemy DEF, run states with Victory / Defeat / Retreat, 1x/2x/3x speed, click boost, and enemy roles (Charger, Shooter, Siege).
 
-**Tests:** cost curve, upgrade value, power, currency never negative, save round-trip, v1 → v2 migration.
-
-**Done when:** a run's coins are saved, upgrades change ship stats in the next run, and Power changes with each upgrade.
+What carries over into the shell's battle: the tested rules in `CtrlZed.Logic.Combat` (`EnemyTactics`, `ShipTactics`, `ClickBoost`, `BreachTimer`, `SkillStatus`). The Unity scripts themselves are unused since D1.
 
 ---
 
-## Phase 3 — Campaign
+## Phase 2 — Economy, upgrades and saves · Done
 
-| # | Task | Details |
+| # | Item | As built |
 |---|---|---|
-| 3.1 | **SectorData / StageData** | `SectorData`: id, name, ordered stages. `StageData` (replaces `LevelData`): id, waveSet, `recommendedPower`, `isBoss`, `enemyStatMultiplier`, `coinMultiplier`, `firstClearDrives`, background. |
-| 3.2 | **CampaignService** | `IsUnlocked(stage)` (previous stage cleared; first stage of a sector needs previous sector's boss), `MarkCleared`, `GetNextStage`. State lives in the save (fixes clears being written into shared `LevelData` assets). |
-| 3.3 | **Stage-based enemy scaling** | `EnemyService.Initialize(config, stageModifiers)`; remove scaling by player level. |
-| 3.4 | **Multi-wave stages and bosses** | Wave sets with several waves; a boss wave spawns its boss config once and the wave completes when the boss dies. |
-| 3.5 | **Content pass** | Author 4 sectors × 5 stages (wave sets, recommended Power). Rough numbers first; tune after playtests. |
-| 3.6 | **10-stage campaign (decision)** | Replaces 4 sectors × 5: stages 1-1 … 1-10, bosses at 1-5 and 1-10, Endless after 1-10. `CampaignCatalog` (two internal halves so each boss closes a sector). |
-| 3.7 | **Long, kill-quota waves and speed runs** | ~10-minute runs at recommended Power: 10 waves (+ boss wave on boss stages) from `StagePlanner`. Waves end on a kill quota and the field refills up to a cap, so more Power clears faster. Best clear time per stage is saved (game time) and compared to a par time. |
-| 3.8 | **Squad orders** | Per ship: stance (Passive / Neutral / Aggressive) and target priority (Nearest, Ranged, Chargers, Siege, Weakest, Toughest), saved in the profile and read live by `ShipAI`. Rules in `ShipTactics` (tested). |
-
-**Tests:** unlock rules, next-stage lookup, first-clear drives granted once.
-
-**Done when:** you can clear Sector 1 stage by stage, the boss unlocks Sector 2, and clears survive a restart.
+| 2.1 | **Save v2** | `SaveDataV2`: ids only, no asset references. Coins, Drives, unlocked classes, class stat levels, OS levels, perks, cleared stages, selected stage, patrol stage, best times, leader, ship orders, tutorial flag, intros seen, best Endless wave, last save time. |
+| 2.2 | **Migration** | Old saves start a fresh v2 profile and keep their coins. |
+| 2.3 | **Saving** (`ProfileService`) | Important changes (purchases, unlocks, run payouts, settings) are written at the end of the frame; routine ones (coin gains such as patrol kills) at most every 5 s; always on load, when the app is backgrounded and on quit. Each save writes a temp file and swaps it in; the previous save is kept as `profile_slotN.json.bak` and loaded if the main file is missing or unreadable (the bad file is kept as `.corrupt`). |
+| 2.4 | **Classes** | Defender and Enforcer free; Analyst 8 Drives, Hacker 12. Squad = unlocked classes (max 4), with a chosen leader. |
+| 2.5 | **Wallet** | Coins and Drives; never negative. |
+| 2.6 | **Upgrades** | Per class: ATK, HP, DEF, fire rate; buy x1 / x10 / max. Quotes show the value after and the Power gained. |
+| 2.7 | **Power** | Weighted sum of squad stats and OS max HP. Works on an unloaded slot too (slot cards). |
+| 2.8 | **New saves** | Start with 300 coins so the onboarding's first upgrade is affordable. |
+| 2.9 | **Onboarding flags** | Tutorial done, plus a per-save list of first-visit intros seen. |
+| 2.10 | **Remove old economy** | **Moved to Phase 6** (old menus still use it). |
 
 ---
 
-## Phase 4 — OS upgrades, perks and offline earnings
+## Phase 3 — Campaign · Done
 
-| # | Task | Details |
+| # | Item | As built |
 |---|---|---|
-| 4.1 | **OSService** | HP and regen levels (Coins, curves in config); values applied to `OSCore` at run start. Removes OS EXP purchase and repair. |
-| 4.2 | **OS perks** | Reuse `StatusEffectData` and the Antivirus buffs as perks; unlock with Drives; apply at run start through `StatusEffectManager`. |
-| 4.3 | **OfflineEarningsService** | On load: `elapsed = clamp(now − lastSaveUtc, 0, 8h)`; `coins = elapsed × rate`, where `rate` comes from the furthest cleared stage and best Endless wave. Ignore negative time (clock changed). Grant, save, publish `OfflineEarningsEvent { coins, elapsed }`. |
-| 4.4 | **Done (Phase 4 pass)** | OS HP/regen upgrades applied to `OSCore`. Six perks in `PerkCatalog` (four enemy banes +25% damage, slow breach +20% interval, coin magnet +15%); first three buyable from the start, the rest after the 1-5 boss; applied each run through `RunPerks` and listed in `RunStartedEvent.PerkIds` for status icons. Offline earnings: 12 coins/min per furthest cleared stage, 8 h cap, worked out on slot load, collected by the UI. Removing the old OS EXP purchase and repair moves to Phase 6 with 2.11 (old menus still use them). |
-
-**Tests:** offline earnings with 0, normal, over-cap and negative elapsed time.
+| 3.1 | **Campaign** (D2) | 10 stages, 1-1 … 1-10. Recommended Power 450 × 1.45^(n−1), ×1.25 on bosses. First clear pays 1 Drive, 3 on bosses. Clearing 1-10 unlocks Endless. |
+| 3.2 | **Unlocks** | Each stage needs the previous one cleared; state lives in the save. |
+| 3.3 | **Stage plan** (D3) | `StagePlanner.Build(n)`: 5 kill-quota waves (quotas 9, 12, 15, 18, 21), field cap 4 on 1-1 wave 1 rising to 12 on 1-10, breach every 30 s for 2–3% OS HP on wave 1 and every 20 s for 3–4% after. Boss stages add a boss wave (6 escorts + boss, needs the boss dead). Enemies ×1.25 and coins ×1.3 per stage. Families introduced gradually: chargers first, shooters from 1-4, siege from 1-7. |
+| 3.4 | **Par and best times** | Each stage has a par time; the first clear's time is saved as its best (D4). |
+| 3.5 | **Deploy vs patrol** (D4, D5) | Deploy = next uncleared stage. Cleared stages are patrolled from the hub; patrol pays the same per kill as a deploy. |
+| 3.6 | **Squad orders** (D7) | Stance: Passive / Neutral / Aggressive. Target priority: Nearest, Ranged, Chargers, Siege, Weakest, Toughest. Enemies about to reach the core are always shot first. |
 
 ---
 
-## Phase 5 — Endless mode
+## Phase 4 — OS upgrades, perks and offline earnings · Done
+
+| # | Item | As built |
+|---|---|---|
+| 4.1 | **OS upgrades** | Max HP and regen, bought with coins. Removing the old OS EXP purchase and repair **moves to Phase 6**. |
+| 4.2 | **Perks** | Six perks bought once with Drives, active every run: Spyware / Malware / Ransomware / Botnet Bane (+25% damage vs that family), Slow Breach (breach 20% slower), Coin Magnet (+15% coins). The first three from the start, the rest after the 1-5 boss. Shown as status icons on the run screen. |
+| 4.3 | **Offline earnings** | On slot load: 12 coins/min per furthest cleared stage, 8 h cap, nothing under 60 s away. Waits until the shell collects it (welcome-back screen). |
+
+---
+
+## Phase 5 — Endless mode · Not started
 
 | # | Task | Details |
 |---|---|---|
-| 5.1 | **EndlessWaveGenerator** | Builds `WaveConfig` for wave *n* from all sectors' enemy pools; kills, spawn rate and enemy multiplier grow with *n*; a boss every 10 waves. |
-| 5.2 | **EndlessService** | Unlocked after the Energy Sector boss. Records `bestEndlessWave`; grants Drives for each new 10-wave milestone beyond the previous best. |
+| 5.1 | **Endless wave generator** | Wave *n* from all families; kill quota, field cap and enemy strength grow with *n*; a boss every 10 waves. Pure logic next to `StagePlanner`. |
+| 5.2 | **Endless rules** | Unlocked by the 1-10 boss. Records `bestEndlessWave`; grants Drives for each new 10-wave milestone beyond the previous best. |
 | 5.3 | **Offline rate** | Best Endless wave feeds the offline earnings rate. |
 
 ---
 
-## Phase 6 — Cleanup
+## Phase 6 — Cleanup · Not started
 
-- Delete scripts made obsolete by Phases 1–5 (player input systems, followers, teams, resources, revive, tutorial team generation) and the already-unused ones: `GlobalTooltipUsageExamples`, `TooltipIntegrationHelper`, `SkillService`, `Weapons`, `AreaWeapon`, legacy `Enemy.cs`, the `Credits` state.
+- Delete the old battle (D1): the Gameplay battle scripts listed under "Old, unreachable" above, and the battle-only events.
+- Delete the old menus (MainMenu level screen, shop, teams) and the old economy: `ResourceService`, `DrivesService` charging, `ExpService` (OS EXP purchase and repair), `coinsPerExp`, `healthPerCoin`, multi-team `TeamManager`, `CharacterFactory.CreateFromShop`, deployment costs.
+- Delete already-unused scripts: `GlobalTooltipUsageExamples`, `TooltipIntegrationHelper`, `SkillService`, `Weapons`, `AreaWeapon`, legacy `Enemy.cs`, the `Credits` state.
 - Move the 11 loose scripts from the root of `Assets/` into feature folders.
 - Remove the Unity Ads and In-App Purchasing packages.
 - Pick **one** way to look up services (the DI container or `ServiceLocator`) and migrate the rest.
+- Add the IdleShell scene to the build list (it isn't there yet; only StartMenu and MainMenu are).
 - Update `ARCHITECTURE_GUIDE.md` to match the code.
+
+---
+
+## Open items
+
+| Item | Why it matters |
+|---|---|
+| **Shell battle rules live only in the UI code.** Enemy base HP (600), leak damage (2% of OS max HP), enemy shots on the core (×0.1) and the wave-1 toughness are in `StubRunSimulation`. | Balance is split across two places and untested. Moving these numbers and the battle step into `CtrlZed.Logic` keeps balance in one tested place. |
+| **Offline rate vs patrol rate.** Offline earnings pay a flat 12 coins/min per stage; patrol now pays per kill (D5). | The two can differ a lot. Base the offline rate on the patrol stage's expected coins per minute. |
+| **Economy after the shorter stages.** Coins per run roughly halved with D3. | Needs a playtest pass on upgrade pacing. |
+| **No design yet:** skill upgrades, leader mode, save slot names. | Shown on the shell's screens but not in any phase. |
 
 ---
 
@@ -184,4 +164,4 @@ Phase 0 ─► Phase 1 ─► Phase 2 ─┬─► Phase 3 ─► Phase 5
 Phase 6 runs alongside, deleting each old system once its replacement works.
 ```
 
-Phase 1 can be played and judged on its own: if automatic battles aren't fun to watch, that's the moment to adjust the design, before the economy and campaign are built on top.
+Next suggested: the open items (battle rules into shared logic, offline rate), then Phase 5, then Phase 6.

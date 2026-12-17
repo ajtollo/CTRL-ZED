@@ -524,8 +524,23 @@ namespace CtrlZed.Logic.Meta
             return true;
         }
 
+        /// <summary>
+        /// Coins per minute patrolling the patrol stage at par (coin magnet included); 0 before the
+        /// first clear. The patrol itself pays per kill, so the real rate is higher with more Power.
+        /// </summary>
+        public double PatrolCoinsPerMinute
+        {
+            get
+            {
+                int n = CampaignCatalog.StageNumber(PatrolStageId);
+                return n > 0 ? StagePlanner.Build(n).CoinsPerMinuteAtPar() * GetPerkEffects().CoinMultiplier : 0;
+            }
+        }
+
+        /// <summary>Offline rate: a share of the patrol rate (<see cref="GameCatalog.OfflineShareOfPatrol"/>) plus the Endless part.</summary>
         public double OfflineCoinsPerMinute =>
-            OfflineEarningsCalculator.GetCoinsPerMinute(FurthestClearedStage, Data.bestEndlessWave, Catalog.Offline);
+            PatrolCoinsPerMinute * Catalog.OfflineShareOfPatrol +
+            Math.Max(0, Data.bestEndlessWave) * Catalog.Offline.CoinsPerMinutePerEndlessWave;
 
         /// <summary>
         /// Works out coins earned since the last save. Call once on load, before anything saves
@@ -535,7 +550,7 @@ namespace CtrlZed.Logic.Meta
         {
             PendingOffline = null;
             if (Data.lastSaveUtcTicks <= 0) return null; // brand-new profile
-            var result = OfflineEarningsCalculator.Calculate(Data.LastSaveUtc(), nowUtc, FurthestClearedStage, Data.bestEndlessWave, Catalog.Offline);
+            var result = OfflineEarningsCalculator.CalculateAtRate(Data.LastSaveUtc(), nowUtc, OfflineCoinsPerMinute, Catalog.Offline);
             if (result.HasEarnings) PendingOffline = result;
             return PendingOffline;
         }
