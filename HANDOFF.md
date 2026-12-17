@@ -27,9 +27,9 @@ Read this first, then use the two detailed guides it points to.
 | Onboarding tour + first-visit tips per tab | Done |
 | Commander profile (level, rank, XP ring, career) + Achievements (32) | Done, matches Figma 11 and 13 |
 | Scrollbars, Figma font sizes | Done |
-| **Settings** | **On hold** until you finish the Figma design (12–12e). The logic is ready (see §7) |
+| **Settings** | Sound and Display pages built and wired (Figma 12, 12b). Gameplay, Controls and Account to go (§7.1) |
 
-**Not pushed:** the Logic session's Settings commits `659f5c0` and `8fd660e` on `feature/phase2-3-economy-campaign` (in `C:\Users\ajriz\OneDrive\Desktop\Game`). They are not merged into `feature/idle-ui-shell` yet.
+The Logic session's Settings commits `659f5c0` and `8fd660e` are merged into `feature/idle-ui-shell`.
 
 ---
 
@@ -160,22 +160,29 @@ Example: show "total ships lost" on the Commander dialog.
 
 ## 7. Next up (in order)
 
-### 7.1 Settings (when your Figma 12–12e design is final)
-The logic is done by the Logic session; the UI is not built. Steps:
-1. Merge `feature/phase2-3-economy-campaign` (commits `659f5c0`, `8fd660e`) into `feature/idle-ui-shell`.
-2. **Logic you get:**
-   - `Settings/GameSettings`: sound volumes, display, gameplay toggles, `CreateDefault`, `Clone` (for keep/revert), `Validate`.
-   - `Settings/KeyBindings`: rebinding with conflict checks; Esc is fixed.
-   - `Save/SaveTransfer`: export/import a save as a code (`CTRLZED1.` + base64 + checksum).
-   - `Profile.ResetIntros()`: replays the first-visit tips.
-3. **Still to build:**
-   - A small `SettingsService` that loads/saves `settings.json` in `Application.persistentDataPath` and applies it at start: fullscreen, resolution, vSync, frame cap, volume, mute in background.
-   - New `IShellModel` members (Settings, save + apply, Export/Import save, LastSavedUtc, ResetIntros) in both models.
-   - The Settings screens from Figma.
-   - Wiring: ShellMusic/ShellSfx use the volumes; ShellController reads key bindings instead of fixed keys; start speed, confirm retreat, damage numbers, skill labels, low OS HP warning and tips on/off take effect.
-   - Delete save behind a "type DELETE" confirm.
-   - A version label and a "Report a bug" button that opens the log folder.
-4. Dropped by agreement: voice volume, language, cloud sync.
+### 7.1 Settings: Sound and Display done, Gameplay / Controls / Account to go
+The Logic session's Settings logic is merged (merge commit `9720e8a`).
+
+**Built (Figma 12 and 12b):**
+- `Settings/SettingsStore.cs` loads and saves `settings.json` in `Application.persistentDataPath`.
+  - It applies the settings at start and on every change: fullscreen and resolution (built game only), vSync, frame cap, music and SFX gain, mute in background, UI scale, brightness and screen shake.
+  - In the Editor the UI scale is set back on exit, so the PanelSettings asset doesn't change.
+- `Views/SettingsPresenter.cs` builds the pop-up: the category rail, the auto-saved box, the pages, and SAVE & QUIT / QUIT GAME / RESUME.
+  - Controls: toggle, slider, segmented buttons, dropdown.
+  - A resolution change shows KEEP / REVERT and reverts on its own after 10 s.
+- `IShellModel.LastSavedUtc` feeds "Saved N min ago".
+- `UiTween.ScreenShake` is the battle shake that the Screen shake option turns off. `UiTween.Shake` (can't-afford feedback) always plays.
+- The title screen now sits under the overlay layer, so Settings opened from the title is visible.
+
+**To add a page:** add an entry to `Pages` in SettingsPresenter, a `BuildX()` method made of `Row(label, sub, control)` calls, and a branch in `Show`.
+
+**Still to build:**
+- Gameplay (12c): start speed, confirm retreat, auto-deploy, damage numbers, skill labels, low OS HP warning, tutorial hints.
+- Controls (12d): rebinding with `KeyBindings`. ShellController still uses fixed keys.
+- Account (12e): export/import with `SaveTransfer` (needs an `ISaveSerializer` built on JsonUtility), rename, switch slot, and delete behind a "type DELETE" confirm.
+- A version label and a "Report a bug" button.
+
+Dropped by agreement: voice volume, language, cloud sync.
 
 ### 7.2 Balance pass
 Coins per run halved when stages went to 5 waves. Offline share, XP and Endless pacing are first guesses. Play a fresh save to 1-10 and note where it drags or spikes. The knobs are the files in §6.

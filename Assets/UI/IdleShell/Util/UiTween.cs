@@ -122,6 +122,15 @@ namespace CtrlZed.UI.IdleShell
                 .OnComplete(() => e.style.scale = StyleKeyword.Null));
         }
 
+        /// <summary>Settings ▸ Display ▸ Screen shake. Only <see cref="ScreenShake"/> obeys it.</summary>
+        public static bool ShakeEnabled = true;
+
+        /// <summary>Battle shake (hits, ship down, OS breach): skipped when screen shake is off.</summary>
+        public static void ScreenShake(VisualElement e, float strength = 8f, float duration = 0.3f)
+        {
+            if (ShakeEnabled) Shake(e, strength, duration);
+        }
+
         /// <summary>Horizontal shake, for "can't afford" and core hits.</summary>
         public static void Shake(VisualElement e, float strength = 8f, float duration = 0.3f)
         {

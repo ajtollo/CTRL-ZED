@@ -66,10 +66,12 @@ namespace CtrlZed.UI.IdleShell
         private VisualElement _welcome, _welcomeCard, _results, _resultsCard, _settings, _quickBuyList;
         private Label _offlineCoins, _offlineAway, _offlineCap, _offlineRate;
         private VisualElement _offlineBar;
-        private Label _resultsTitle, _resultsSubtitle, _resultsCoins, _resultsDrives, _goalLabel, _goalValue, _settingsNote;
+        private Label _resultsTitle, _resultsSubtitle, _resultsCoins, _resultsDrives, _goalLabel, _goalValue;
         private Label _resultsTime, _resultsTimeNote, _resultsNewBest;
         private VisualElement _goalBar, _rewardCoins, _rewardDrives, _rewardTime;
-        private Button _resultsPrimary, _resultsSecondary, _settingsTitle, _settingsFullscreen;
+        private Button _resultsPrimary, _resultsSecondary;
+        private SettingsStore _settingsStore;
+        private SettingsPresenter _settingsView;
         private RunResult _lastResult;
         private int _runSpeed = 1;
         // coach
@@ -119,6 +121,7 @@ namespace CtrlZed.UI.IdleShell
 
         private void OnDisable()
         {
+            _settingsStore?.RestorePanelScale();
             if (_model != null)
             {
                 _model.Changed -= MarkDirty;
@@ -259,17 +262,14 @@ namespace CtrlZed.UI.IdleShell
 
             // Settings
             _settings = Ui.Q<VisualElement>(_root, "settings");
-            _settingsNote = Ui.Q<Label>(_root, "settingsNote");
-            _settingsTitle = Ui.Q<Button>(_root, "settingsTitle");
-            _settingsFullscreen = Ui.Q<Button>(_root, "settingsFullscreen");
-            Ui.Q<Button>(_root, "settingsResume").clicked += CloseSettings;
-            _settingsFullscreen.clicked += () =>
-            {
-                Screen.fullScreen = !Screen.fullScreen;
-                Ui.SetText(_settingsFullscreen, $"FULLSCREEN: {(!Screen.fullScreen ? "ON" : "OFF")}");
-            };
-            _settingsTitle.clicked += QuitToTitle;
-            Ui.Q<Button>(_root, "settingsQuit").clicked += QuitToDesktop;
+            // Brightness veil over everything (Settings ▸ Display ▸ Brightness); clicks pass through.
+            var veil = new VisualElement { name = "brightnessVeil", pickingMode = PickingMode.Ignore };
+            veil.AddToClassList("brightness-veil");
+            _root.Add(veil);
+            _settingsStore = new SettingsStore(GetComponent<UIDocument>().panelSettings, music, sfx, veil);
+            _settingsStore.Apply();
+            _settingsView = new SettingsPresenter(Ui.Q<VisualElement>(_root, "settingsCard"), _settingsStore, _model,
+                PlaySfx, CloseSettings, QuitToTitle, QuitToDesktop);
 
             // Coach
             _coach = Ui.Q<VisualElement>(_root, "coach");
@@ -714,7 +714,7 @@ namespace CtrlZed.UI.IdleShell
         {
             _arena.ClearEnemies();
             _ctx.Toast($"Patrol overrun at {f.Text}. Regrouping and restarting.");
-            UiTween.Shake(_arenaEl, 6f, 0.35f);
+            UiTween.ScreenShake(_arenaEl, 6f, 0.35f);
             _arenaEl.AddToClassList("patrol-flash");
             _arenaEl.schedule.Execute(() => _arenaEl.RemoveFromClassList("patrol-flash")).StartingIn(450);
         }
@@ -957,9 +957,7 @@ namespace CtrlZed.UI.IdleShell
             if (SettingsOpen) return;
             PlaySfx(ShellSfx.Ui.OpenMenu);
             _ctx.HideTooltip();
-            _settingsNote.text = _mode == Mode.Run ? "The run is paused while this menu is open." : "Your progress saves after every purchase and run.";
-            Ui.Show(_settingsTitle, _mode != Mode.Start);
-            Ui.SetText(_settingsFullscreen, $"FULLSCREEN: {(Screen.fullScreen ? "ON" : "OFF")}");
+            _settingsView.Refresh(inRun: _mode == Mode.Run, atTitle: _mode == Mode.Start);
             UiTween.Fade(_settings, true, 0.15f);
             UiTween.Pop(Ui.Q<VisualElement>(_root, "settingsCard"), 0f, 0.85f, 0.3f);
         }
@@ -968,6 +966,7 @@ namespace CtrlZed.UI.IdleShell
         {
             if (!SettingsOpen) return;
             PlaySfx(ShellSfx.Ui.CloseMenu);
+            _settingsView.OnClosed();
             Ui.Show(_settings, false);
         }
 

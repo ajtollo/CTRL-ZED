@@ -1,18 +1,14 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="../../Styles/Tokens.uss" />
     <ui:Style src="../../Styles/Shell.uss" />
+    <!-- Settings (Figma 12 / 12b). The body is built by Views/SettingsPresenter.cs. -->
     <ui:VisualElement name="settingsDim" class="modal-dim">
-        <ui:VisualElement name="settingsCard" class="panel modal">
-            <ui:Label text="SETTINGS" class="display ribbon ribbon--violet" />
-            <ui:Label name="settingsNote" text="The run is paused while this menu is open." class="modal__sub" />
-            <ui:VisualElement class="settings-list">
-                <ui:Button name="settingsResume" text="RESUME" class="btn btn--go">
-                    <ui:Label text="ESC" class="key key--corner" />
-                </ui:Button>
-                <ui:Button name="settingsFullscreen" text="FULLSCREEN: ON" class="btn btn--ghost" />
-                <ui:Button name="settingsTitle" text="SAVE &amp; QUIT TO TITLE" class="btn btn--ghost" />
-                <ui:Button name="settingsQuit" text="QUIT TO DESKTOP" class="btn btn--dark" />
+        <ui:VisualElement name="settingsCard" class="panel modal settings-card">
+            <ui:VisualElement class="ribbon ribbon--violet cmd-ribbon settings-ribbon">
+                <ui:Label text="SETTINGS" class="display cmd-ribbon__text settings-ribbon__text" />
+                <ui:Label text="///" class="display cmd-ribbon__slashes settings-ribbon__slashes" />
             </ui:VisualElement>
+            <ui:VisualElement name="settingsBody" class="settings-body" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

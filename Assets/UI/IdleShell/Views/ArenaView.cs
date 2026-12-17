@@ -256,7 +256,7 @@ namespace CtrlZed.UI.IdleShell
                     if (f.Amount > 0) FloatText($"+{Fmt.Number(f.Amount)}", RunToPx(f.X, f.Y), "float-text");
                     break;
                 case RunFx.Kind.CoreHit:
-                    UiTween.Shake(_core, 6f, 0.3f);
+                    UiTween.ScreenShake(_core, 6f, 0.3f);
                     _core.AddToClassList("core--hit");
                     _core.schedule.Execute(() => _core.RemoveFromClassList("core--hit")).StartingIn(180);
                     FloatText($"-{Fmt.Number(f.Amount)}", Center + new Vector2(-14f, -90f), "float-text", "float-text--dmg");
@@ -271,13 +271,13 @@ namespace CtrlZed.UI.IdleShell
                         FloatText($"-{Fmt.Number(f.Amount)}", hitAt + new Vector2(18f, -46f), "float-text", "float-text--hurt");
                     if (_ships.TryGetValue(f.Ship, out VisualElement hit))
                     {
-                        UiTween.Shake(hit, 4f, 0.2f);
+                        UiTween.ScreenShake(hit, 4f, 0.2f);
                         hit.AddToClassList("ship-token--hit");
                         hit.schedule.Execute(() => hit.RemoveFromClassList("ship-token--hit")).StartingIn(160);
                     }
                     break;
                 case RunFx.Kind.ShipDown:
-                    if (_ships.TryGetValue(f.Ship, out VisualElement down)) UiTween.Shake(down, 10f, 0.4f);
+                    if (_ships.TryGetValue(f.Ship, out VisualElement down)) UiTween.ScreenShake(down, 10f, 0.4f);
                     break;
             }
         }

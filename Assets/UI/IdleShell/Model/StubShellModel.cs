@@ -60,6 +60,7 @@ namespace CtrlZed.UI.IdleShell
         // ------------------------------------------------------------------ slots
 
         public int ActiveSlot => _slot;
+        public DateTime? LastSavedUtc => _slot >= 0 ? DateTime.UtcNow : (DateTime?)null;
 
         public IReadOnlyList<SaveSlotView> GetSaveSlots()
         {

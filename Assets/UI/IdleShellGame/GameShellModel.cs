@@ -50,6 +50,8 @@ public sealed class GameShellModel : IShellModel, IRunSimHost
     // ------------------------------------------------------------------ slots
 
     public int ActiveSlot => _slot;
+    public DateTime? LastSavedUtc =>
+        _slot >= 0 && P != null && P.Data.lastSaveUtcTicks > 0 ? new DateTime(P.Data.lastSaveUtcTicks, DateTimeKind.Utc) : (DateTime?)null;
 
     public IReadOnlyList<SaveSlotView> GetSaveSlots()
     {

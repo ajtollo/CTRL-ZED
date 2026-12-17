@@ -23,6 +23,8 @@ namespace CtrlZed.UI.IdleShell
         void LoadSlot(int index);
         void SaveAndUnload();
         int ActiveSlot { get; }
+        /// <summary>When the active slot was last written to disk (null with no slot loaded).</summary>
+        DateTime? LastSavedUtc { get; }
         bool IsFirstTime { get; }
         void CompleteTutorial();
         /// <summary>First-visit tips per tab ("tab.squad", ...), saved per slot.</summary>

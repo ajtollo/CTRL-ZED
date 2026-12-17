@@ -34,6 +34,24 @@ namespace CtrlZed.UI.IdleShell
 
         public Track Current => _track;
 
+        private float _gain = 1f;
+        private bool _snap;
+
+        /// <summary>Settings volume (master × music, 0–1) on top of the levels set in the Inspector.</summary>
+        public float Gain
+        {
+            get => _gain;
+            set
+            {
+                float v = Mathf.Clamp01(value);
+                if (Mathf.Approximately(v, _gain)) return;
+                _gain = v;
+                _snap = true;   // a slider moved: jump to the new level instead of fading
+            }
+        }
+
+        private float Target => musicVolume * _gain;
+
         private void Awake() => EnsureSources();
 
         // ShellController can call in from its OnEnable before this Awake has run, so create on first use.
@@ -114,7 +132,7 @@ namespace CtrlZed.UI.IdleShell
             AudioClip clip = reason == RunEndReason.Victory ? stageClear
                            : reason == RunEndReason.Defeat ? runFailed
                            : null;
-            if (clip != null) _jingle.PlayOneShot(clip, jingleVolume);
+            if (clip != null) _jingle.PlayOneShot(clip, jingleVolume * _gain);
         }
 
         private AudioClip ClipFor(Track track)
@@ -136,11 +154,15 @@ namespace CtrlZed.UI.IdleShell
             AudioSource other = _current == _a ? _b : _a;
 
             if (_current.isPlaying)
-                _current.volume = Mathf.MoveTowards(_current.volume, musicVolume, step * musicVolume);
+            {
+                if (_snap && !other.isPlaying) _current.volume = Target;
+                else _current.volume = Mathf.MoveTowards(_current.volume, Target, step * Mathf.Max(Target, 0.01f));
+            }
+            _snap = false;
 
             if (other.isPlaying)
             {
-                other.volume = Mathf.MoveTowards(other.volume, 0f, step * musicVolume);
+                other.volume = Mathf.MoveTowards(other.volume, 0f, step * Mathf.Max(musicVolume, 0.01f));
                 if (other.volume <= 0f) other.Stop();
             }
         }

@@ -156,8 +156,12 @@ namespace CtrlZed.UI.IdleShell
 
         // ---------------------------------------------------------------- voices
 
+        /// <summary>Settings volume (master × sound FX, 0–1) on top of the levels set in the Inspector.</summary>
+        public float Gain { get; set; } = 1f;
+
         private void PlayClip(AudioClip clip, float volume, float pitch)
         {
+            volume *= Gain;
             if (clip == null || volume <= 0f) return;
             EnsureVoices();
             // Prefer a free voice; otherwise steal the next one in turn.

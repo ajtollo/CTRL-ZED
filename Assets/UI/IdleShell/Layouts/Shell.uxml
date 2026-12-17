@@ -158,6 +158,9 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <!-- Title screen sits under the overlays so Settings (and toasts) show on top of it. -->
+        <ui:Instance template="StartScreen" name="startScreen" class="start-host" />
+
         <ui:VisualElement name="overlayLayer" class="overlay-layer" picking-mode="Ignore">
             <ui:VisualElement name="coach" class="coach hidden" picking-mode="Ignore">
                 <!-- Spotlight: four dim panels around the highlighted control. They catch every click
@@ -200,6 +203,5 @@
             <ui:VisualElement name="toastLayer" class="toast-layer" picking-mode="Ignore" />
         </ui:VisualElement>
 
-        <ui:Instance template="StartScreen" name="startScreen" class="start-host" />
     </ui:VisualElement>
 </ui:UXML>
