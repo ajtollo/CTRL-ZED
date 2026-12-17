@@ -22,6 +22,8 @@ namespace CtrlZed.UI.IdleShell
         public Action<ShellTab> OpenTab;
         /// <summary>Raised after a successful purchase with the power gained (for the power plate + tutorial).</summary>
         public Action<long> Purchased;
+        /// <summary>Optional sound effects (null = silent).</summary>
+        public ShellSfx Sfx;
 
         public static bool ShiftHeld => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
@@ -40,12 +42,14 @@ namespace CtrlZed.UI.IdleShell
         public void NotEnough(VisualElement source, string currency)
         {
             UiTween.Shake(source);
+            if (Sfx != null) Sfx.Play(ShellSfx.Ui.Denied);
             Toast($"Not enough {currency}");
         }
 
         public void AfterPurchase(long powerBefore)
         {
             long gain = Model.Power - powerBefore;
+            if (Sfx != null) Sfx.Play(ShellSfx.Ui.Purchase);
             Purchased?.Invoke(gain);
         }
 

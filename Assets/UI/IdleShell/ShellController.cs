@@ -19,6 +19,12 @@ namespace CtrlZed.UI.IdleShell
         [Tooltip("Optional MonoBehaviour implementing IShellModelProvider. Empty = StubShellModel.")]
         [SerializeField] private MonoBehaviour modelProvider;
 
+        [Tooltip("Optional. Empty = uses a ShellMusic on this GameObject, if any.")]
+        [SerializeField] private ShellMusic music;
+
+        [Tooltip("Optional. Empty = uses a ShellSfx on this GameObject, if any.")]
+        [SerializeField] private ShellSfx sfx;
+
         private IShellModel _model;
         private ShellContext _ctx;
         private VisualElement _root;
@@ -94,6 +100,9 @@ namespace CtrlZed.UI.IdleShell
         {
             _model = (modelProvider as IShellModelProvider)?.CreateModel() ?? new StubShellModel();
             _root = GetComponent<UIDocument>().rootVisualElement;
+            if (music == null) music = GetComponent<ShellMusic>();
+            if (sfx == null) sfx = GetComponent<ShellSfx>();
+            if (sfx != null) sfx.Attach(_root);
             Bind();
             _model.Changed += MarkDirty;
             _model.RunEnded += OnRunEnded;
@@ -171,7 +180,7 @@ namespace CtrlZed.UI.IdleShell
                 _speed[i].clicked += () => SetSpeed(s);
             }
             _retreat = Ui.Q<Button>(_root, "retreatButton");
-            _retreat.clicked += () => { if (_mode == Mode.Run) _model.Retreat(); };
+            _retreat.clicked += Retreat;
 
             _sidePanel = Ui.Q<VisualElement>(_root, "sidePanel");
             _tabs = new[] { Ui.Q<Button>(_root, "tabUpgrades"), Ui.Q<Button>(_root, "tabSquad"), Ui.Q<Button>(_root, "tabOs"), Ui.Q<Button>(_root, "tabCampaign") };
@@ -196,6 +205,7 @@ namespace CtrlZed.UI.IdleShell
                 PowerPlate = _powerPlate,
                 OpenTab = SwitchTab,
                 Purchased = OnPurchased,
+                Sfx = sfx,
             };
 
             _upgrades = new UpgradesTabPresenter(_pages[0], _ctx);
@@ -295,6 +305,7 @@ namespace CtrlZed.UI.IdleShell
                     {
                         // The squad is defending its patrol stage: a live, looping battle.
                         _arena.UpdateRun(dt, patrol, _model.GetClasses(), _fx);
+                        if (sfx != null) sfx.PlayFx(_fx, patrol: true);
                         UpdatePatrolStatus(patrol);
                         foreach (RunFx f in _fx)
                             if (f.Type == RunFx.Kind.PatrolReset) OnPatrolReset(f);
@@ -313,6 +324,7 @@ namespace CtrlZed.UI.IdleShell
                 {
                     RunView run = _model.Run;
                     _arena.UpdateRun(dt, run, _model.GetClasses(), _fx);
+                    if (sfx != null) sfx.PlayFx(_fx, patrol: false);
                     _runPanel.Update(run, _fx);
                     UpdateRunStrip(run);
                 }
@@ -359,7 +371,7 @@ namespace CtrlZed.UI.IdleShell
 
                 case Mode.Run:
                     if (Input.GetKeyDown(KeyCode.S)) SetSpeed(_model.Run == null ? 1 : _model.Run.Speed % 3 + 1);
-                    if (Input.GetKeyDown(KeyCode.R)) _model.Retreat();
+                    if (Input.GetKeyDown(KeyCode.R)) Retreat();
                     break;
 
                 case Mode.Results:
@@ -374,6 +386,7 @@ namespace CtrlZed.UI.IdleShell
         private void ShowStart()
         {
             _mode = Mode.Start;
+            if (music != null) music.Play(ShellMusic.Track.Title);
             Ui.Show(_welcome, false);
             Ui.Show(_results, false);
             EndCoachSilently();
@@ -386,6 +399,8 @@ namespace CtrlZed.UI.IdleShell
             if (_mode != Mode.Start) return;
             _model.LoadSlot(index);
             _mode = Mode.Hub;
+            PlaySfx(ShellSfx.Ui.StartGame);
+            if (music != null) music.Play(ShellMusic.Track.Hub);
             _shownPower = -1;
             _coinsValue.userData = null;
             _drivesValue.userData = null;
@@ -572,7 +587,11 @@ namespace CtrlZed.UI.IdleShell
             }
             Ui.Show(_runPage, false);
             RefreshTab(tab);
-            if (animate && changed) UiTween.SlideIn(_pages[(int)tab]);
+            if (animate && changed)
+            {
+                UiTween.SlideIn(_pages[(int)tab]);
+                PlaySfx(ShellSfx.Ui.Tab);
+            }
             if (changed) _root.schedule.Execute(() => MaybeStartTabIntro(tab)).StartingIn(animate ? 320 : 60);
         }
 
@@ -591,6 +610,7 @@ namespace CtrlZed.UI.IdleShell
                 return;
             }
             UiTween.Punch(_deploy, 0.1f, 0.25f);
+            PlaySfx(ShellSfx.Ui.Deploy);
             _model.StartRun();
             EnterRunLayout();
             if (_coachId != null) FinishCoach();
@@ -600,7 +620,11 @@ namespace CtrlZed.UI.IdleShell
         {
             if (_mode != Mode.Hub || _model.IsRunning) return;
             _model.StartEndless();
-            if (_model.IsRunning) EnterRunLayout();
+            if (_model.IsRunning)
+            {
+                PlaySfx(ShellSfx.Ui.Deploy);
+                EnterRunLayout();
+            }
         }
 
         private void EnterRunLayout()
@@ -609,6 +633,8 @@ namespace CtrlZed.UI.IdleShell
             _mode = Mode.Run;
             _ctx.HideTooltip();
             RunView run = _model.Run;
+            bool bossStage = run.WaveCount > 0 && _model.SelectedStage != null && _model.SelectedStage.IsBoss;
+            if (music != null) music.Play(bossStage ? ShellMusic.Track.Boss : ShellMusic.Track.Battle);
             Ui.Show(_stripHub, false);
             Ui.Show(_stripRun, true);
             UiTween.SlideIn(_stripRun, -30f, 0.3f);
@@ -683,9 +709,22 @@ namespace CtrlZed.UI.IdleShell
             if (_mode != Mode.Run) return;
             _runSpeed = speed;
             _model.SetRunSpeed(speed);
+            PlaySfx(ShellSfx.Ui.Speed);
             for (int i = 0; i < _speed.Length; i++)
                 _speed[i].EnableInClassList("segmented__item--active", i == speed - 1);
             UiTween.Punch(_speed[speed - 1], 0.12f);
+        }
+
+        private void Retreat()
+        {
+            if (_mode != Mode.Run) return;
+            PlaySfx(ShellSfx.Ui.Retreat);
+            _model.Retreat();
+        }
+
+        private void PlaySfx(ShellSfx.Ui sound)
+        {
+            if (sfx != null) sfx.Play(sound);
         }
 
         private void UpdateRunStrip(RunView run)
@@ -713,6 +752,7 @@ namespace CtrlZed.UI.IdleShell
         {
             _lastResult = result;
             _mode = Mode.Results;
+            if (music != null) music.PlayRunEnd(result.Reason);
             _dirty = true;
             _runPanel.Finish(result);
             if (result.Reason == RunEndReason.Victory)
@@ -829,6 +869,7 @@ namespace CtrlZed.UI.IdleShell
         {
             if (_mode != Mode.Results) return;
             bool endless = _lastResult != null && _lastResult.StageLabel.StartsWith("ENDLESS");
+            PlaySfx(ShellSfx.Ui.Deploy);
             CloseResults(() =>
             {
                 if (endless) _model.StartEndless();
@@ -846,6 +887,7 @@ namespace CtrlZed.UI.IdleShell
         private void CloseResults(System.Action then)
         {
             _mode = Mode.Hub;
+            if (music != null) music.Play(ShellMusic.Track.Hub);
             _arena.ClearEnemies();
             ExitRunLayout();
             _dirty = true;
@@ -870,6 +912,7 @@ namespace CtrlZed.UI.IdleShell
 
             UiTween.Fade(_welcome, true, 0.2f);
             UiTween.Pop(_welcomeCard, 0.1f, 0.8f, 0.4f);
+            PlaySfx(ShellSfx.Ui.Popup);
             _welcomeCard.schedule.Execute(() =>
             {
                 UiTween.Count(_offlineCoins, offline.Coins, v => $"+{Fmt.Number(v)}", 1.0f);
@@ -881,6 +924,7 @@ namespace CtrlZed.UI.IdleShell
         {
             if (!WelcomeOpen) return;
             _model.CollectOfflineEarnings();
+            PlaySfx(ShellSfx.Ui.Collect);
             UiTween.Punch(_coinsChip, 0.15f, 0.35f);
             UiTween.Fade(_welcome, false, 0.2f);
             if (_model.IsFirstTime) _root.schedule.Execute(StartTour).StartingIn(300);
@@ -891,6 +935,7 @@ namespace CtrlZed.UI.IdleShell
         private void OpenSettings()
         {
             if (SettingsOpen) return;
+            PlaySfx(ShellSfx.Ui.OpenMenu);
             _ctx.HideTooltip();
             _settingsNote.text = _mode == Mode.Run ? "The run is paused while this menu is open." : "Your progress saves after every purchase and run.";
             Ui.Show(_settingsTitle, _mode != Mode.Start);
@@ -902,6 +947,7 @@ namespace CtrlZed.UI.IdleShell
         private void CloseSettings()
         {
             if (!SettingsOpen) return;
+            PlaySfx(ShellSfx.Ui.CloseMenu);
             Ui.Show(_settings, false);
         }
 

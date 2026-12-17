@@ -131,6 +131,8 @@ GameObject:
   - component: {fileID: 174647954}
   - component: {fileID: 174647953}
   - component: {fileID: 174647956}
+  - component: {fileID: 174647957}
+  - component: {fileID: 174647958}
   m_Layer: 0
   m_Name: Idle Shell UI
   m_TagString: Untagged
@@ -151,6 +153,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: CtrlZed.UI.IdleShell::CtrlZed.UI.IdleShell.ShellController
   modelProvider: {fileID: 174647956}
+  music: {fileID: 174647957}
+  sfx: {fileID: 174647958}
 --- !u!114 &174647954
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -203,6 +207,61 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameShellModelProvider
   useGameModel: 1
+--- !u!114 &174647957
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 174647952}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9a029ecb6c650a4a9f98bef0596daef, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: CtrlZed.UI.IdleShell::CtrlZed.UI.IdleShell.ShellMusic
+  title: {fileID: 8300000, guid: 1e7324c46c8b4f85b91c93ba0dffcda0, type: 3}
+  hub: {fileID: 8300000, guid: 4862ecd8a0fc4b9484d4fe2045a486bf, type: 3}
+  battle: {fileID: 8300000, guid: f013d99308ec475b80dea33d73a41a17, type: 3}
+  boss: {fileID: 8300000, guid: 402727a0c3a5475a92de1728f9fdbdf6, type: 3}
+  stageClear: {fileID: 8300000, guid: 3f080f7e67e54bf6889d7cd058b868dd, type: 3}
+  runFailed: {fileID: 8300000, guid: 2cab137947994be6a422d03309e176bb, type: 3}
+  musicVolume: 0.8
+  jingleVolume: 0.9
+  crossfade: 1.2
+--- !u!114 &174647958
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 174647952}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51da8e1434bafd941bf6ce262719341a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: CtrlZed.UI.IdleShell::CtrlZed.UI.IdleShell.ShellSfx
+  click: {fileID: 8300000, guid: dac6c1acef45fc44f9105fb0e9dfc011, type: 3}
+  tab: {fileID: 8300000, guid: 0ef90a1ca62924c4ab2c5c919e103dd6, type: 3}
+  deploy: {fileID: 8300000, guid: cab1f00dd07b412459ff70b3082f8d26, type: 3}
+  retreat: {fileID: 8300000, guid: 4e9c488033df92d489e54e2562a7c3d8, type: 3}
+  openMenu: {fileID: 8300000, guid: 6fd3772d6e98f0345838299e7d422b42, type: 3}
+  closeMenu: {fileID: 8300000, guid: c02a7b8c5ceadce479c2607a27add264, type: 3}
+  purchase: {fileID: 8300000, guid: d9792f02d862ba74e958025fd9a6fcac, type: 3}
+  denied: {fileID: 8300000, guid: 5b8c90cccd02b31409ce26e6dd90dc4e, type: 3}
+  collect: {fileID: 8300000, guid: 9852b32752a420941a96d12eea911edc, type: 3}
+  startGame: {fileID: 8300000, guid: 0f700e356ec4b3f4e987b4eefe4e7a41, type: 3}
+  speed: {fileID: 8300000, guid: 9bc09473eae50cc43b9a5ba6698e53f4, type: 3}
+  popup: {fileID: 8300000, guid: 6217b8967e27db44fb2652865ebee0be, type: 3}
+  warning: {fileID: 8300000, guid: 04cd9e35d56d90d45a3860a09825bb4d, type: 3}
+  shot: {fileID: 8300000, guid: 721e680f825786e4d93394859b6cafee, type: 3}
+  enemyKilled: {fileID: 8300000, guid: 0c40f43c6cf99fe4b9837597d73bff5d, type: 3}
+  shipHit: {fileID: 8300000, guid: 69697bafebca0cc488cc767d1dbfff5d, type: 3}
+  shipDown: {fileID: 8300000, guid: 451e36076f762c845acbf66ab15d6920, type: 3}
+  coreHit: {fileID: 8300000, guid: 02c6d169494c6724e9aaff6d0cf11b10, type: 3}
+  skillCast: {fileID: 8300000, guid: 3e4f72aa8bb15514cb4915b9c9ec60ce, type: 3}
+  uiVolume: 0.8
+  combatVolume: 0.6
+  patrolVolume: 0.3
 --- !u!1 &389295809
 GameObject:
   m_ObjectHideFlags: 0
@@ -244,6 +303,8 @@ GameObject:
   m_Component:
   - component: {fileID: 522241706}
   - component: {fileID: 522241705}
+  - component: {fileID: 522241707}
+  - component: {fileID: 522241708}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -317,6 +378,58 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &522241707
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 522241704}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 1
+  m_RequiresDepthTextureOption: 2
+  m_RequiresOpaqueTextureOption: 2
+  m_CameraType: 0
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 0
+  m_Antialiasing: 0
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
+--- !u!81 &522241708
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 522241704}
+  m_Enabled: 1
 --- !u!1 &543040158
 GameObject:
   m_ObjectHideFlags: 0
